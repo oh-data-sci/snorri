@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
+from snorri.core.events import DamagedEventLogError, read_events, session_numbers
 from snorri.core.load import Issue, LoadedWorld, load_world
 from snorri.core.schemas.entity import EntityBase, Item, Location, Npc, Situation
 
@@ -97,9 +98,28 @@ def _check_references(world: LoadedWorld) -> list[Issue]:
     return issues
 
 
+def _check_event_logs(root: Path) -> list[Issue]:
+    """every session log parses; a damaged line is reported with file and line."""
+    issues: list[Issue] = []
+    for session in session_numbers(root):
+        try:
+            read_events(root, session)
+        except DamagedEventLogError as exc:
+            issues.append(
+                Issue(
+                    "event_log",
+                    exc.path.relative_to(root),
+                    None,
+                    f"line {exc.line_number}: {exc.message}",
+                )
+            )
+    return issues
+
+
 def check_world(root: Path) -> list[Issue]:
     """validate the world at *root*; return every issue, empty when valid."""
     world, issues = load_world(root)
+    log_issues = _check_event_logs(root)
     if issues:
-        return issues  # structural problems mask reference checks
-    return [*issues, *_check_names(world), *_check_filenames(world), *_check_references(world)]
+        return [*issues, *log_issues]  # structural problems mask reference checks
+    return [*issues, *log_issues, *_check_names(world), *_check_filenames(world), *_check_references(world)]

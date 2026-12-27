@@ -39,7 +39,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 
 | story | title | priority | status | notes |
 | --- | --- | --- | --- | --- |
-| s2.1 | event model and writer | m | ⚪ ready | `events.jsonl` append + fsync; session start/end; seq assignment; damaged-line errors |
+| s2.1 | event model and writer | m | ✅ done | `core/events.py`: session start/end, append with scan-based seq + fsync, damaged-line errors (file:line); `snorri session start/end`; `check` reports event-log damage (commit pending) |
 | s2.2 | logging commands (`update <aspect>` dialect) | m | ⚪ ready | 11 aspects → 13 event types; loose name matching; unique-item guard |
 | s2.3 | state replay (tests first) | m | ⚪ ready | two-pass replay; attitude, knowledge, holder, location, clock |
 | s2.4 | retraction and undo | m | ⚪ ready | `snorri undo`; permanent, target's session file |
@@ -80,3 +80,4 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **logging dialect pinned: the `update <aspect>` family (gm).** every event is logged with `snorri update <aspect> [options]`; the aspect is one word from a fixed vocabulary (`visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, `note`); every value is a named option — no free-text positionals and no bare grammar words anywhere; the only positional in the cli is `undo <event-id>`. the `owner` aspect covers took/gave/dropped via `--from`/`--to` custody forms. prd bumped to **draft 0.4**; human-readable guide with examples: `docs/command-dialect.md`.
   - **actor default (gm):** update aspects with party actors (`visit`, `meet`, `interact`) record **all canon pcs** when no `--with` flag is given; a pc-free world logs no actors (invariant 11 stays airtight — nothing reads `party/`).
   - **`party/roster.md` is not created by `snorri init` (gm):** `party/` stays an empty directory; the roster is the gm's own file. milestone-2 code never parses it.
+  - **s2.1 default:** `snorri session start` without `--day` opens on in-world day 1 (a new session has no prior day to derive); every later day is explicit via `--day` on updates, per the prd.

@@ -14,13 +14,18 @@ from typing import Any
 import typer
 import yaml
 
+from snorri.core.events import EventLogError, SessionInfo, end_session, start_session
 from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
 from snorri.core.load import load_world
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
+from snorri.core.schemas.seq import SeqOverflowError
 from snorri.core.search import SearchIndex
 from snorri.core.validate import check_world
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
+
+session_app = typer.Typer(add_completion=False, help="open and close sessions.")
+app.add_typer(session_app, name="session")
 
 _ROOT_HELP = "path to the world repository (default: discovered from the working directory)."
 
@@ -66,6 +71,51 @@ def _parse_sets(pairs: list[str]) -> dict[str, Any]:
             raise LifecycleError(f"--set expects key=value, got {pair!r}")
         fields[key] = yaml.safe_load(value)
     return fields
+
+
+def _session_data(root: Path, info: SessionInfo) -> dict[str, Any]:
+    return {"session": info.number, "day": info.day, "path": str(info.path.relative_to(root))}
+
+
+@session_app.command("start")
+def session_start(
+    day: int = typer.Option(1, "--day", help="in-world day the session opens on (1..365)."),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """open a new session."""
+    try:
+        world_root = _resolve_root(root)
+        info = start_session(world_root, day=day)
+    except (LifecycleError, EventLogError, SeqOverflowError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data=_session_data(world_root, info),
+        message=f"session {info.number} opened on day {info.day}",
+    )
+
+
+@session_app.command("end")
+def session_end(
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """close the active session."""
+    try:
+        world_root = _resolve_root(root)
+        info = end_session(world_root)
+    except (LifecycleError, EventLogError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data=_session_data(world_root, info),
+        message=f"session {info.number} ended",
+    )
 
 
 @app.command()

@@ -66,6 +66,8 @@ snorri create <type> --name NAME [--set k=v] [--root PATH] [--json]  # new canon
 snorri edit <id> [--set k=v] [--root PATH] [--json]                   # edit frontmatter (s1.3)
 snorri retire <id> [--root PATH] [--json]                             # status: retired (s1.3)
 snorri link <id> --relation R --target T [--root PATH] [--json]       # link entities (s1.3)
+snorri session start [--day N] [--root PATH] [--json]                 # open a session (s2.1)
+snorri session end [--root PATH] [--json]                             # close it (s2.1)
 ```
 
 `--root` defaults to the nearest directory containing `snorri.toml` (searched
