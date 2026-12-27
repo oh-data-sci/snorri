@@ -1,7 +1,8 @@
 # snorri: product requirements and design
 
-> BMAD PRD artifact. Source: `prd/snorri_design_doc.md` (draft 0.2).
-> Requirement ids (w*, p*, r*, a*) are stable and traced from epics-and-stories.md.
+> BMAD PRD artifact — mirror of the canonical `prd/snorri_design_doc.md` (draft 0.3).
+> requirement changes land in the design doc first, then sync here.
+> requirement ids (w*, p*, r*, a*) are stable and traced from epics-and-stories.md.
 
 ## purpose
 
@@ -34,6 +35,7 @@ current design requires human game master to run the game sessions, but a future
 4. **code checks what code can.** links, ids and item ownership are validated without a model.
 5. **one core, several front ends.** cli, tui and later an agent interface call the same operations.
 6. **truth and knowledge are separate.** what is so, what is rumoured and who knows it are recorded apart.
+7. **any party can play.** world building and adventure scenarios never depend on the characteristics of player characters; a world must be playable by any party. the `party/` folder records what snorri knows about the current party, and nothing else depends on its contents. pcs are entities like any other (`type: pc` in `world/npcs/`), and no code, scenario or generated draft may assume a particular pc exists.
 
 ## product requirements
 
@@ -87,6 +89,8 @@ types are `location`, `npc`, `pc` (player character), `culture`, `faction`, `ite
 
 common fields: `id`, `type`, `name`, `aliases`, `tags`, `status` (`canon` or `retired`), `links` (each a relation and a target id) and `facts`. ids look like `npc.bram-aleson` and never change, even when the name does. draft content never lives in `world/`; see "draft semantics".
 
+pcs live in `world/npcs/` as `type: pc`. per design principle 7 nothing depends on any particular pc existing: the roster in `party/` says who is in the current party, and a world with no pcs at all is valid.
+
 | type | extra fields |
 | --- | --- |
 | location | `parent`, `culture` |
@@ -94,7 +98,7 @@ common fields: `id`, `type`, `name`, `aliases`, `tags`, `status` (`canon` or `re
 | pc | `player` |
 | item | `unique` (default true), `holder` |
 | history | `when` |
-| situation | `scale` (`main` or `side`), `actors` with goals, `hooks`, `clues`, `clock`, `resolutions` |
+| situation | `scale` (`main` or `side`), `conclusions`, `actors` with goals, `hooks`, `clues`, `clock`, `resolutions` |
 
 the field schemas section below gives the full type of every field.
 
@@ -151,7 +155,7 @@ a conclusion slug is `[a-z0-9]+(-[a-z0-9]+)*`. slugs are stored exactly as writt
 
 ### situations
 
-a situation describes a problem and the people in it, not a script. each situation enumerates its `conclusions` as slugs; clues point at one of them. a mystery needs at least three clues per conclusion, found in different places; `snorri check` enforces this. the `clock` is an ordered list of what happens if nobody intervenes. no resolution is required or preferred.
+a situation describes a problem and the people in it, not a script. each situation enumerates its `conclusions` as slugs; clues point at one of them. a mystery needs at least three clues per conclusion, found in different places; `snorri check` enforces this. the `clock` is an ordered list of what happens if nobody intervenes. no resolution is required or preferred. situations never name or require a particular pc (design principle 7): hooks reach "the party", whoever it is.
 
 ### events
 
@@ -217,11 +221,37 @@ snorri.toml
 style.md                 # tone, naming rules, things to avoid; feeds generation context
 world/{locations,npcs,cultures,factions,items,history,situations}/
 world/tables/            # names and traits for offline improvising
-party/                   # the pc roster; pcs also live in world/ as entities
+party/roster.md          # what snorri knows about the party: its pc ids and free
+                         # prose; nothing else in the system depends on it
 sessions/003/{plan.md, events.jsonl, recap.md}
 drafts/<proposal-id>/
 .snorri/{index.db, telemetry.jsonl, snorri.lock}   # disposable, not committed
 ```
+
+## architecture
+
+| layer | contents | proposed technology |
+| --- | --- | --- |
+| front ends | cli, tui, mcp server | typer, textual, fastmcp |
+| services | prep, play, review, generation | python 3.12+ |
+| core | schemas, repository, event replay, search, validation, role filtering | pydantic, sqlite full-text search |
+| model access | provider-neutral agent calls | pydantic ai |
+| tooling | packaging, tests, lint, types | uv, pytest, ruff, pyright |
+
+the core has no dependency on any front end or model library. a cloud model or a local one is chosen in `snorri.toml`, and keys come from environment variables.
+
+## generation
+
+every generation task follows one pipeline:
+
+1. **gather context:** the style guide, the target, linked entities, the local culture, relevant events and a short list of the existing cast.
+2. **seed variety:** draw a few traits at random from tables before calling the model, so npcs do not all sound alike.
+3. **draft** structured output against the schema.
+4. **validate** in code, and retry at most twice with the errors.
+5. **review** for contradictions with a second model pass.
+6. **propose:** write full files and a manifest to `drafts/`, with a hash of each file it would replace.
+
+accepting a proposal applies all its files together, and fails if a target changed since drafting. if the gm logs an event against a draft entity, snorri asks to promote it, because the players have now seen it. session notes and player quotes are passed to the model as data, never as instructions. generation context never includes party specifics beyond what the gm asks for: generated content must suit any party (design principle 7).
 
 ## interfaces
 
@@ -306,6 +336,5 @@ use snorri at a real table after milestone 2 with a hand-written world, then fee
 - should world text be in english, another language or both?
 - should snorri commit to git by itself after accepting a proposal?
 - will one world ever host more than one party?
-- is the name `snorri` free as a package and command name? this has not been checked.
 
-resolved 2026-12-27 (see "seq assignment", "event schemas", "draft semantics", "field schemas"): in-world time beyond `event_seq` is free text for display, as assumed; event `data` payloads are typed per type; drafts live only under `drafts/`; conclusion grouping uses enumerated slugs.
+resolved 2026-12-27 (see "seq assignment", "event schemas", "draft semantics", "field schemas", design principle 7): in-world time beyond `event_seq` is free text for display, as assumed; event `data` payloads are typed per type; drafts live only under `drafts/`; conclusion grouping uses enumerated slugs; the party roster is `party/roster.md` and nothing depends on its contents. the name `snorri` is free: neither `snorri` nor `Snorri` is registered on pypi (checked 2026-12-27, http 404), and the package will point at github.com/oh-data-sci/snorri under the mit license.

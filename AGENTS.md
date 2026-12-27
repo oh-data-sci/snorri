@@ -69,6 +69,7 @@ These must never be broken. Each needs a test.
 8. A unique item cannot be taken while someone holds it.
 9. An event is on disk before the command reports success.
 10. Bad data is reported with file and line, never skipped or silently repaired.
+11. The world never depends on player characters. No core behaviour, scenario or generated content may assume a particular pc exists; `party/` only records the current party and nothing else depends on its contents. (A world with zero pcs must validate — covered by the init-skeleton test.)
 
 ## State rules
 

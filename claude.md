@@ -1,7 +1,8 @@
 # claude.md — working agreement for snorri
 
-> start here. authoritative documents live in `_bmad-output/`:
-> `prd.md` (requirements), `architecture.md` (design, rev 2), `epics-and-stories.md`
+> start here. canonical source of truth: `prd/snorri_design_doc.md` (draft 0.3).
+> working documents live in `_bmad-output/`: `prd.md` (byte-identical mirror of
+> the design doc), `architecture.md` (design, rev 2), `epics-and-stories.md`
 > (story ids s1.1…), `sprint-status.md` (current state), `reviews/` (past reviews).
 
 ## what snorri is
@@ -24,6 +25,10 @@ party, one git repository. no rules, stats, dice or images — ever.
    behaviour lives in core/services; front ends import core types only.
 6. **truth and knowledge are separate.** facts carry `truth` and `known_by`;
    rumour is a fact with `truth: false`.
+7. **any party can play.** world building and scenarios never depend on pc
+   characteristics; no code or draft may assume a particular pc exists.
+   `party/roster.md` records the party (pc ids + prose); nothing else depends
+   on its contents.
 
 ## repository layout (what `snorri init` creates)
 
@@ -31,7 +36,7 @@ party, one git repository. no rules, stats, dice or images — ever.
 snorri.toml                  # world name, model provider/choice
 style.md                     # feeds generation context
 world/{locations,npcs,cultures,factions,items,history,situations,tables}/
-party/                       # pc roster
+party/roster.md              # the party: pc ids + free prose; nothing depends on it
 sessions/NNN/{plan.md,events.jsonl,recap.md}
 drafts/<proposal-id>/        # proposals + manifest.yaml; .accepted/ .rejected/
 .snorri/{index.db,telemetry.jsonl,snorri.lock}   # disposable, gitignored
@@ -72,6 +77,7 @@ planned command surface: prd "command line" is authoritative.
 
 - python 3.12+, uv, pytest, ruff, pyright (strict).
 - `uv sync` then `uv run pytest`, `uv run ruff check .`, `uv run pyright`, `uv run lint-imports`.
+- `uv build` produces the pypi artifacts (mit license; name `snorri` verified free on pypi).
 - tests for schemas and state replay come **before** the code.
 - build one milestone at a time; stop for review after each (prd build plan).
 

@@ -1,5 +1,8 @@
 # snorri: product requirements and design
-draft 0.2
+
+draft 0.3
+
+> draft 0.3 (2026-12-27): folds in the review decisions of the same day (seq assignment, per-type event schemas, draft semantics, conclusion slugs, cli contracts) and the party decisions (roster format; the world never depends on player characters). this file is the source of truth (AGENTS.md); `_bmad-output/prd.md` mirrors it.
 
 ## purpose
 
@@ -32,6 +35,7 @@ current design requires human game master to run the game sessions, but a future
 4. **code checks what code can.** links, ids and item ownership are validated without a model.
 5. **one core, several front ends.** cli, tui and later an agent interface call the same operations.
 6. **truth and knowledge are separate.** what is so, what is rumoured and who knows it are recorded apart.
+7. **any party can play.** world building and adventure scenarios never depend on the characteristics of player characters; a world must be playable by any party. the `party/` folder records what snorri knows about the current party, and nothing else depends on its contents. pcs are entities like any other (`type: pc` in `world/npcs/`), and no code, scenario or generated draft may assume a particular pc exists.
 
 ## product requirements
 
@@ -83,7 +87,9 @@ priority: **m** is needed for first real use, **s** should follow, **l** is late
 
 types are `location`, `npc`, `pc` (player character), `culture`, `faction`, `item`, `history`, and `situation`. each is one markdown file with yaml frontmatter.
 
-common fields: `id`, `type`, `name`, `aliases`, `tags`, `status` (`draft`, `canon` or `retired`), `links` (each a relation and a target id) and `facts`. ids look like `npc.bram-aleson` and never change, even when the name does.
+common fields: `id`, `type`, `name`, `aliases`, `tags`, `status` (`canon` or `retired`), `links` (each a relation and a target id) and `facts`. ids look like `npc.bram-aleson` and never change, even when the name does. draft content never lives in `world/`; see "draft semantics".
+
+pcs live in `world/npcs/` as `type: pc`. per design principle 7 nothing depends on any particular pc existing: the roster in `party/` says who is in the current party, and a world with no pcs at all is valid.
 
 | type | extra fields |
 | --- | --- |
@@ -92,7 +98,7 @@ common fields: `id`, `type`, `name`, `aliases`, `tags`, `status` (`draft`, `cano
 | pc | `player` |
 | item | `unique` (default true), `holder` |
 | history | `when` |
-| situation | `scale` (`main` or `side`), `actors` with goals, `hooks`, `clues`, `clock`, `resolutions` |
+| situation | `scale` (`main` or `side`), `conclusions`, `actors` with goals, `hooks`, `clues`, `clock`, `resolutions` |
 
 the field schemas section below gives the full type of every field.
 
@@ -136,31 +142,65 @@ every field below is typed. any field holding an id must name an existing entity
 | item | `holder` | optional pc id | holder at canon time; the current holder is event-derived |
 | history | `when` | string | free-text in-world time |
 | situation | `scale` | `main` or `side` | |
+| situation | `conclusions` | non-empty list of slugs | the conclusions the situation supports; a clue may only name one of these |
 | situation | `actors` | list of `{actor: npc or faction id, goal: string}` | at least one actor |
 | situation | `hooks` | list of strings | how the situation reaches the party |
-| situation | `clues` | list of `{text: string, conclusion: string, found_at: location id}` | `conclusion` names the conclusion the clue supports |
+| situation | `clues` | list of `{text: string, conclusion: slug, found_at: location id}` | `conclusion` must name an entry of `conclusions` |
 | situation | `clock` | non-empty list of strings | ordered steps that happen if nobody intervenes; position is event-derived |
 | situation | `resolutions` | list of strings | known possible outcomes; optional, none preferred or required |
+
+a conclusion slug is `[a-z0-9]+(-[a-z0-9]+)*`. slugs are stored exactly as written and compared exactly; `snorri check` rejects malformed slugs and clues whose `conclusion` is not in `conclusions`, so grouping can never be defeated by typos or case.
 
 `snorri check` enforces the situation rules from code: every situation has at least three clues per `conclusion`, and clues supporting the same conclusion are found at different locations.
 
 ### situations
 
-a situation describes a problem and the people in it, not a script. a mystery needs at least three clues per conclusion, found in different places; `snorri check` enforces this. the `clock` is an ordered list of what happens if nobody intervenes. no resolution is required or preferred.
+a situation describes a problem and the people in it, not a script. each situation enumerates its `conclusions` as slugs; clues point at one of them. a mystery needs at least three clues per conclusion, found in different places; `snorri check` enforces this. the `clock` is an ordered list of what happens if nobody intervenes. no resolution is required or preferred. situations never name or require a particular pc (design principle 7): hooks reach "the party", whoever it is.
 
 ### events
 
-each session has an append-only `events.jsonl`. every event has `event_seq`, `id` (a ulid), `ts`, `session`, `world_time`, `type`, `actors`, `target`, `data`, `present` (who witnessed it) and `note`.
+each session has an append-only `events.jsonl`. every event has `event_seq`, `id` (a ulid), `ts`, `session`, `day`, `world_time`, `type`, `actors`, `target`, `data`, `present` (who witnessed it) and `note`.
 
-`event_seq` gives the log an unambiguous total order and is the only sort key replay uses. it is a ten digit integer: a leading `1` (the format version), then three three digit fields — session number, in-world day, and the number of the event logged that day — so `1003012007` is session 3, day 12, the 7th event logged that day. snorri assigns it when the event is logged: the day comes from `snorri session start --day N`, and the counter advances per session per day. `world_time` remains free text for display only.
+`event_seq` gives the log an unambiguous total order and is the only sort key replay uses. it is a ten digit integer: a leading `1` (the format version), then three three digit fields — session number, in-world day, and the number of the event logged that day — so `1003012007` is session 3, day 12, the 7th event logged that day. `world_time` remains free text for display only.
 
-a `retracted` event cancels another event, naming it in `data.retracts`. retraction is permanent: a retraction cannot itself be retracted, and a correction is always a new event. resetting several log records therefore takes as many retraction events as records.
+**seq assignment (decided 2026-12-27).** a session may span multiple in-world days, at most 365. the gm enters the day explicitly on every logging command (`--day N`); the default is the session's current day, which is the day of its most recent event, or the day given to `snorri session start --day N` if nothing has been logged yet. the event number is never typed: it is autogenerated from the sequence of logging as (highest existing number for that session+day) + 1, derived by scanning the session file at log time — nothing is stored separately. reaching 999 events in one day is a hard error naming the day; the gm starts the next in-world day. `session` is fixed when the session starts and never changes.
+
+`snorri session start --day N` opens a session and writes `session_started`; `snorri session end` writes `session_ended`. the active session is the highest-numbered one without `session_ended`.
+
+a `retracted` event cancels another event, naming exactly one target id in `data.retracts`. retraction is permanent: a retraction cannot itself be retracted, and a correction is always a new event. resetting several log records therefore takes as many retraction events as records. `snorri undo <event-id>` appends the retraction to the *target's* session file, dated with `--day` (default: that session's current day), so file order and `event_seq` order always agree. because a retraction can postdate its target, replay is two-pass: first collect the set of retracted event ids, then fold the remaining events in `event_seq` order.
 
 event types: `session_started`, `session_ended`, `visited`, `met`, `interaction`, `attitude_changed`, `learned`, `took`, `gave`, `dropped`, `npc_moved`, `state_changed`, `clock_advanced`, `situation_status`, `note`, `retracted`.
 
 ```json
-{"id":"01j...","event_seq":1003012007,"session":3,"world_time":"day 12, evening","type":"attitude_changed","actors":["pc.asa"],"target":"npc.bram-aleson","data":{"to":"friendly"},"present":["pc.asa","pc.ulf"],"note":"returned his ledger"}
+{"id":"01j...","event_seq":1003012007,"session":3,"day":12,"world_time":"day 12, evening","type":"attitude_changed","actors":["pc.asa"],"target":"npc.bram-aleson","data":{"to":"friendly"},"present":["pc.asa","pc.ulf"],"note":"returned his ledger"}
 ```
+
+### event schemas
+
+`data`, `target` and `present` are typed per event type. ids in `target`, `actors`, `data` and `present` must name entities that exist at log time (canon only — see "draft semantics" below). unknown `data` fields are a schema error. `present` holds pc and npc ids only.
+
+| type | target | required `data` | optional `data` | notes |
+| --- | --- | --- | --- | --- |
+| `session_started` | — | — | — | `day` carries the opening day |
+| `session_ended` | — | — | — | |
+| `visited` | location | — | — | `actors`: the pcs who visited |
+| `met` | npc | — | `summary` (string) | `actors`: the pcs present |
+| `interaction` | npc or location | `summary` (string) | — | any recorded exchange or occurrence |
+| `attitude_changed` | npc | `to` (attitude enum) | `pcs` (list of pc ids) | `pcs` given: sets those pcs' attitude; omitted or empty: sets the party's |
+| `learned` | fact id | — | — | `actors`: the pc(s) who learned it |
+| `took` | item | — | — | `actors`: the pc who took it |
+| `gave` | item | `to` (pc or npc id) | — | `actors`: the pc who gave it |
+| `dropped` | item | — | `at` (location id) | `actors`: the pc who dropped it |
+| `npc_moved` | npc | `to` (location id) | — | |
+| `state_changed` | any entity | `change` (string) | — | free-text world change; the p2 "world changes" log |
+| `clock_advanced` | situation | `position` (integer) | — | new clock index; must be ≥ current position |
+| `situation_status` | situation | `status` (`open`, `resolved`, `abandoned`) | `resolution` (string) | required when status is `resolved` |
+| `note` | any entity | — | — | the text goes in the event's `note` field |
+| `retracted` | — | `retracts` (list of exactly one event id) | — | target must not itself be a `retracted` event |
+
+### draft semantics
+
+proposals live only under `drafts/<proposal-id>/` until accepted. files in `world/` carry `status: canon` or `status: retired` — never `draft`; `snorri check` reports a `draft` status in `world/` as an error. lookup (`find`, `show`), replay, generation context and link targets all see canon and retired entities only (retired entities are excluded from lookup results by default). accepting a proposal is what moves a file into `world/` with `status: canon`.
 
 ### current state
 
@@ -178,13 +218,14 @@ one repository holds one world and one party.
 
 ```
 snorri.toml
-style.md                 # tone, naming rules, things to avoid
+style.md                 # tone, naming rules, things to avoid; feeds generation context
 world/{locations,npcs,cultures,factions,items,history,situations}/
 world/tables/            # names and traits for offline improvising
-party/
+party/roster.md          # what snorri knows about the party: its pc ids and free
+                         # prose; nothing else in the system depends on it
 sessions/003/{plan.md, events.jsonl, recap.md}
 drafts/<proposal-id>/
-.snorri/index.db         # disposable, not committed
+.snorri/{index.db, telemetry.jsonl, snorri.lock}   # disposable, not committed
 ```
 
 ## architecture
@@ -210,33 +251,47 @@ every generation task follows one pipeline:
 5. **review** for contradictions with a second model pass.
 6. **propose:** write full files and a manifest to `drafts/`, with a hash of each file it would replace.
 
-accepting a proposal applies all its files together, and fails if a target changed since drafting. if the gm logs an event against a draft entity, snorri asks to promote it, because the players have now seen it. session notes and player quotes are passed to the model as data, never as instructions.
+accepting a proposal applies all its files together, and fails if a target changed since drafting. if the gm logs an event against a draft entity, snorri asks to promote it, because the players have now seen it. session notes and player quotes are passed to the model as data, never as instructions. generation context never includes party specifics beyond what the gm asks for: generated content must suit any party (design principle 7).
 
 ## interfaces
 
 ### command line
 
+every logging command takes `--day N` (default: the session's current day) and writes exactly one event:
+
 ```
-snorri init
-snorri check
-snorri find "tarred barrel"
-snorri show bram
-snorri new npc --at tarred-barrel
-snorri new quest --near harbour --side
-snorri improvise --at harbour
-snorri session start --day 14 | end
-snorri visit tarred-barrel
-snorri met bram --summary "haggled over a room"
-snorri trust bram asa friendly --why "returned the ledger"
-snorri trust bram party friendly --why "saved the cellar"
-snorri learned asa fact.cellar-smuggling
-snorri took asa silver-key
-snorri undo 01j...
-snorri review
+snorri init                                # create a world repository in an empty directory
+snorri check                               # validate world, report errors with file and rule
+snorri index --rebuild                     # rebuild .snorri/index.db from files
+snorri find "tarred barrel"                # search names, aliases, tags, prose
+snorri show bram                           # one entity, with replayed state
+snorri new npc --at tarred-barrel          # generation: npc, location, culture, faction,
+snorri new location --near tarred-barrel   # item, history, quest (situation); writes a draft
+snorri improvise --at harbour              # offline npc from world/tables
+snorri session start --day 14              # open a session
+snorri session end                         # close it
+snorri visit tarred-barrel                 # -> visited
+snorri met bram --summary "haggled"        # -> met
+snorri interact harbormaster --summary "…" # -> interaction
+snorri trust bram asa friendly --why "…"   # -> attitude_changed (one pc)
+snorri trust bram party friendly --why "…" # -> attitude_changed (party)
+snorri learned asa fact.cellar-smuggling   # -> learned
+snorri took asa silver-key                 # -> took
+snorri give asa silver-key to ulf          # -> gave
+snorri drop asa lantern --at harbour       # -> dropped
+snorri move bram to location.tarred-barrel # -> npc_moved
+snorri change location.tarred-barrel --text "cellar busted"  # -> state_changed
+snorri clock the-smuggling 3               # -> clock_advanced
+snorri status the-smuggling resolved --resolution "…"        # -> situation_status
+snorri note "the harbourmaster limps" --about npc.bram-aleson # -> note
+snorri undo 01j...                         # -> retracted (never edits log lines)
+snorri review                              # recap, loose ends, clocks, proposals
 snorri drafts list | diff | accept | reject
 ```
 
-`undo` takes the id of the event to retract and appends a `retracted` event; it never removes or edits log lines. names are matched loosely. an ambiguous name prompts a choice, or exits with an error when there is no terminal. every read command accepts `--json`.
+names are matched loosely. an ambiguous name prompts a choice, or exits with an error when there is no terminal. logging an event whose target is not a canon entity is refused with a message; if the target exists as a pending draft, the message names the draft and how to accept it.
+
+**cli contracts.** every command accepts `--json`. the json envelope is `{"ok": true, "data": …}` or `{"ok": false, "error": {"code": …, "message": …, "candidates": […]}}`. exit codes: 0 ok, 1 user error (bad name, invalid input), 2 ambiguity (with `candidates` in the payload), 3 validation or world error. `undo` takes the id of the event to retract and appends a `retracted` event; it never removes or edits log lines.
 
 ### terminal interface
 
@@ -280,6 +335,6 @@ use snorri at a real table after milestone 2 with a hand-written world, then fee
 - are the fixed npc fields the right set, or should more live in prose?
 - should world text be in english, another language or both?
 - should snorri commit to git by itself after accepting a proposal?
-- how should in-world time work beyond what `event_seq` needs: free text for display, as assumed here, or a calendar?
 - will one world ever host more than one party?
-- is the name `snorri` free as a package and command name? this has not been checked.
+
+resolved 2026-12-27 (see "seq assignment", "event schemas", "draft semantics", "field schemas", design principle 7): in-world time beyond `event_seq` is free text for display, as assumed; event `data` payloads are typed per type; drafts live only under `drafts/`; conclusion grouping uses enumerated slugs; the party roster is `party/roster.md` and nothing depends on its contents. the name `snorri` is free: neither `snorri` nor `Snorri` is registered on pypi (checked 2026-12-27, http 404), and the package will point at github.com/oh-data-sci/snorri under the mit license.
