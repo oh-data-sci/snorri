@@ -71,7 +71,10 @@ snorri link <id> --relation R --target T [--root PATH] [--json]       # link ent
 `--root` defaults to the nearest directory containing `snorri.toml` (searched
 upward from cwd). exit codes: 0 ok, 1 user error, 2 ambiguity, 3 validation.
 
-planned command surface: prd "command line" is authoritative.
+planned command surface: prd "command line" (draft 0.4) is authoritative; the
+logging dialect is `snorri update <aspect> [options]` — one verb, fixed aspect
+vocabulary, every value a named option, no free-text positionals (guide:
+`docs/command-dialect.md`).
 
 ## development
 
@@ -83,11 +86,6 @@ planned command surface: prd "command line" is authoritative.
 
 ## current state
 
-milestone 1 (core foundations): **complete, awaiting review** (2026-12-27).
-done: s1.1 scaffold · s1.2 schemas (tests first) · s1.3 loader + lifecycle ·
-s1.4 `snorri check` · s1.5 trigram fts5 search + golden typo set ·
-s1.6 sample village (`examples/village/`) + acceptance · s1.7 `snorri init`.
-146 tests; ruff + pyright strict clean.
-
-next (milestone 2, after review): events, state replay, lookup and logging
-commands — a scripted mock session must replay to the expected state.
+milestone 1 (core foundations): **complete and approved** (2026-12-27).
+milestone 2 (play): **in progress** — logging dialect pinned in prd draft 0.4
+(`update <aspect>` family; guide in `docs/command-dialect.md`); stories s2.1–s2.6.

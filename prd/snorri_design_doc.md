@@ -1,7 +1,9 @@
 # snorri: product requirements and design
 
-draft 0.3
+draft 0.4
 
+> draft 0.4 (2026-12-27): replaces the ad-hoc logging commands with the `update <aspect>` dialect (gm decision): one `update` verb, a fixed aspect vocabulary, every value a named option, no free-text positionals anywhere except `undo <event-id>`. a human-readable guide with examples lives in `docs/command-dialect.md`.
+>
 > draft 0.3 (2026-12-27): folds in the review decisions of the same day (seq assignment, per-type event schemas, draft semantics, conclusion slugs, cli contracts) and the party decisions (roster format; the world never depends on player characters). this file is the source of truth (AGENTS.md); `_bmad-output/prd.md` mirrors it.
 
 ## purpose
@@ -257,7 +259,43 @@ accepting a proposal applies all its files together, and fails if a target chang
 
 ### command line
 
-every logging command takes `--day N` (default: the session's current day) and writes exactly one event:
+**the logging dialect (decided 2026-12-27).** every event is logged with one `update` command:
+
+```
+snorri update <aspect> [options]
+```
+
+the aspect is a single word from a fixed vocabulary; every value is a named option, so no command carries free-text positionals or bare grammar words like `to`. the only positional in the whole cli is `undo <event-id>`. an update writes exactly one event. `docs/command-dialect.md` is the human-readable guide, with examples.
+
+| aspect | writes | required options | optional options |
+| --- | --- | --- | --- |
+| `visit` | visited | `--location` | `--with <pc>` (repeatable) |
+| `meet` | met | `--npc` | `--summary`, `--with <pc>` |
+| `interact` | interaction | `--entity` (npc or location), `--summary` | `--with <pc>` |
+| `attitude` | attitude_changed | `--npc`, `--toward <pc\|party>`, `--to <attitude>` | `--why` |
+| `knowledge` | learned | `--pc` (repeatable), `--fact` | — |
+| `owner` | took, gave or dropped | `--item` plus a custody form (below) | `--at <location>` (dropped) |
+| `position` | npc_moved | `--npc`, `--to <location>` | — |
+| `state` | state_changed | `--entity`, `--text` | — |
+| `clock` | clock_advanced | `--situation`, `--to <position>` | — |
+| `status` | situation_status | `--situation`, `--set open\|resolved\|abandoned` | `--resolution` |
+| `note` | note | `--text` | `--about <entity>` |
+
+the `owner` aspect decides which event it writes by which of `--from` and `--to` are given:
+
+| form | writes | meaning |
+| --- | --- | --- |
+| `--to <pc>` | took | the pc picked the item up |
+| `--from <pc> --to <pc\|npc>` | gave | the pc handed the item over |
+| `--from <pc>` | dropped | the pc let the item go, optionally `--at` a location |
+
+any other combination — neither, both missing, or `--from` equal to `--to` — is a user error.
+
+every update also takes `--day N` (default: the session's current day), `--world-time "..."` (free text, display only), `--present <id>` (repeatable; who witnessed the event) and `--note "..."` (the event's `note` field; the attitude aspect uses `--why` for it instead). `--with` records the specific pcs involved; omitted, the actors are all canon pcs — a world with no pcs simply logs no actors (design principle 7).
+
+sessions and corrections are not aspects: `snorri session start --day N` opens a session, `snorri session end` closes it, `snorri undo <event-id>` appends a retraction.
+
+the rest of the cli:
 
 ```
 snorri init                                # create a world repository in an empty directory
@@ -268,28 +306,11 @@ snorri show bram                           # one entity, with replayed state
 snorri new npc --at tarred-barrel          # generation: npc, location, culture, faction,
 snorri new location --near tarred-barrel   # item, history, quest (situation); writes a draft
 snorri improvise --at harbour              # offline npc from world/tables
-snorri session start --day 14              # open a session
-snorri session end                         # close it
-snorri visit tarred-barrel                 # -> visited
-snorri met bram --summary "haggled"        # -> met
-snorri interact harbormaster --summary "…" # -> interaction
-snorri trust bram asa friendly --why "…"   # -> attitude_changed (one pc)
-snorri trust bram party friendly --why "…" # -> attitude_changed (party)
-snorri learned asa fact.cellar-smuggling   # -> learned
-snorri took asa silver-key                 # -> took
-snorri give asa silver-key to ulf          # -> gave
-snorri drop asa lantern --at harbour       # -> dropped
-snorri move bram to location.tarred-barrel # -> npc_moved
-snorri change location.tarred-barrel --text "cellar busted"  # -> state_changed
-snorri clock the-smuggling 3               # -> clock_advanced
-snorri status the-smuggling resolved --resolution "…"        # -> situation_status
-snorri note "the harbourmaster limps" --about npc.bram-aleson # -> note
-snorri undo 01j...                         # -> retracted (never edits log lines)
 snorri review                              # recap, loose ends, clocks, proposals
 snorri drafts list | diff | accept | reject
 ```
 
-names are matched loosely. an ambiguous name prompts a choice, or exits with an error when there is no terminal. logging an event whose target is not a canon entity is refused with a message; if the target exists as a pending draft, the message names the draft and how to accept it.
+entity values are matched loosely (id, name, alias or slug). an ambiguous name prompts a choice, or exits with an error when there is no terminal. logging an event whose target is not a canon entity is refused with a message; if the target exists as a pending draft, the message names the draft and how to accept it.
 
 **cli contracts.** every command accepts `--json`. the json envelope is `{"ok": true, "data": …}` or `{"ok": false, "error": {"code": …, "message": …, "candidates": […]}}`. exit codes: 0 ok, 1 user error (bad name, invalid input), 2 ambiguity (with `candidates` in the payload), 3 validation or world error. `undo` takes the id of the event to retract and appends a `retracted` event; it never removes or edits log lines.
 

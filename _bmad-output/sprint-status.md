@@ -5,17 +5,17 @@
 
 ## current focus
 
-- **milestone:** 1 — core foundations (epic e1): ✅ **complete 2026-12-27**, awaiting review.
-- **sprint goal:** `snorri check` passes on the sample village and catches every seeded error. **met** — see `tests/test_village.py` (19 acceptance tests) and `tests/test_search.py` (26 golden typo queries).
-- **next review gate:** after e1 completes, stop for gm/architect review before e2. **this is that gate.**
-- **✅ architecture review (2026-12-27):** `reviews/architecture.md` — 3 blockers resolved by gm the same day (b1 event data schemas drafted, b2 seq rules decided, b3 draft semantics decided); resolutions folded into prd + architecture rev 2. sprint 1 unblocked; s1.1 started.
+- **milestone:** 2 — play (epic e2): 🔵 **started 2026-12-27** (gm approved moving on).
+- **sprint goal:** a scripted mock session replays to the expected state; lookup and logging respond within 200 ms on a 2,000-entity world.
+- **milestone 1:** ✅ complete and approved 2026-12-27.
+- **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
 
 ## milestone dashboard
 
 | milestone | epic | status | done when |
 | --- | --- | --- | --- |
-| 1 core | e1 | 🟣 done — awaiting review | `snorri check` passes on village, catches seeded errors ✅ |
-| 2 play | e2 | ⚪ not started | mock session replays to expected state |
+| 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
+| 2 play | e2 | 🔵 in progress | mock session replays to expected state |
 | 3 generation | e3 | ⚪ not started | twenty npcs validate, gm judges distinct |
 | 4 review | e4 | ⚪ not started | mock session produces acceptable proposals |
 | 5 tui | e5 | ⚪ not started | one real session run with it |
@@ -34,6 +34,17 @@
 | s1.7 | `snorri init` | m | ✅ done | creates full skeleton per arch §4.3; acceptance "`init && check` passes" verified in `tests/test_village.py::test_init_then_check_passes` |
 
 status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ blocked
+
+## sprint 2 — stories (epic e2)
+
+| story | title | priority | status | notes |
+| --- | --- | --- | --- | --- |
+| s2.1 | event model and writer | m | ⚪ ready | `events.jsonl` append + fsync; session start/end; seq assignment; damaged-line errors |
+| s2.2 | logging commands (`update <aspect>` dialect) | m | ⚪ ready | 11 aspects → 13 event types; loose name matching; unique-item guard |
+| s2.3 | state replay (tests first) | m | ⚪ ready | two-pass replay; attitude, knowledge, holder, location, clock |
+| s2.4 | retraction and undo | m | ⚪ ready | `snorri undo`; permanent, target's session file |
+| s2.5 | lookup commands | m | ⚪ ready | `snorri find` / `snorri show` over the fts index + replayed state |
+| s2.6 | mock session acceptance test | m | ⚪ ready | scripted session replays to expected state; 200 ms benchmark on 2,000 entities |
 
 ## blockers
 
@@ -64,3 +75,8 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **party roster pinned:** `party/roster.md` — the party's pc ids plus free prose. `party/` records what snorri knows about the party; **nothing else may depend on its contents**.
   - **pypi prepared:** name `snorri`/`Snorri` free (http 404, checked 2026-12-27). license mit (gm decision); metadata added (authors, urls → github.com/oh-data-sci/snorri, keywords, classifiers), `py.typed` marker, `uv build` verified; wheel installs clean and `snorri check` passes from an isolated venv. not uploaded (maintainer pushes).
   - everything stays on `main` for now; pushed to `origin/main` (github.com/oh-data-sci/snorri) on the maintainer's instruction.
+- 2026-12-27 (milestone 2 start, gm decisions):
+  - **milestone 1 approved;** milestone 2 (play) started. `AGENTS.md` current-milestone line updated.
+  - **logging dialect pinned: the `update <aspect>` family (gm).** every event is logged with `snorri update <aspect> [options]`; the aspect is one word from a fixed vocabulary (`visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, `note`); every value is a named option — no free-text positionals and no bare grammar words anywhere; the only positional in the cli is `undo <event-id>`. the `owner` aspect covers took/gave/dropped via `--from`/`--to` custody forms. prd bumped to **draft 0.4**; human-readable guide with examples: `docs/command-dialect.md`.
+  - **actor default (gm):** update aspects with party actors (`visit`, `meet`, `interact`) record **all canon pcs** when no `--with` flag is given; a pc-free world logs no actors (invariant 11 stays airtight — nothing reads `party/`).
+  - **`party/roster.md` is not created by `snorri init` (gm):** `party/` stays an empty directory; the roster is the gm's own file. milestone-2 code never parses it.

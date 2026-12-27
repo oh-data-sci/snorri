@@ -81,11 +81,12 @@ cross-cutting: after e2, run snorri at a real table with a hand-written world; f
 - `snorri session start --day N` / `snorri session end`.
 - **traces:** p2; prd "events"; arch §4.2.
 
-### s2.2 — logging commands
+### s2.2 — logging commands (`update <aspect>` dialect)
 
-- one command each: `visit`, `met --summary`, `trust <npc> <target> <attitude> --why`, `learned <pc> <fact>`, `took <pc> <item>`, plus gave/dropped/npc_moved/state_changed/clock_advanced/note equivalents (p2, p3, p4).
+- one aspect per kind of record, every value a named option (prd draft 0.4 "command line", `docs/command-dialect.md`): `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner` (took/gave/dropped custody forms), `position`, `state`, `clock`, `status`, `note` (p2, p3, p4).
+- loose name matching (id/name/alias/slug); ambiguity prompts or exits 2 with candidates; targets must be canon entities (draft targets are named with how to accept).
 - unique-item guard: refuse second collection, report current holder (p5).
-- **traces:** p2, p3, p4, p5.
+- **traces:** p2, p3, p4, p5; prd "command line" (draft 0.4).
 
 ### s2.3 — state replay (tests first)
 

@@ -8,7 +8,7 @@ Snorri is a terminal-based lore keeper for tabletop role-playing games. A human 
 
 ## Current milestone
 
-**1. Core.** Update this line only when the maintainer approves moving on.
+**2. Play.** Update this line only when the maintainer approves moving on.
 
 | # | Milestone | Done when |
 |---|---|---|
