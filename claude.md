@@ -80,7 +80,8 @@ snorri show <reference> [--retired] [--root PATH] [--json]            # one enti
 
 state replay lives in `core/replay.py` (pure: canon + events in, `WorldState`
 out); `services/play.py` owns the update dialect, `services/lookup.py` the
-find/show commands.
+find/show commands. `core/load.py` caches the loaded world per process behind
+a stat fingerprint — files stay the truth; changed files are re-read.
 
 `--root` defaults to the nearest directory containing `snorri.toml` (searched
 upward from cwd). exit codes: 0 ok, 1 user error, 2 ambiguity, 3 validation.
