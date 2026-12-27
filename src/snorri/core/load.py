@@ -65,43 +65,31 @@ def _describe(exc: ValidationError) -> str:
     return "; ".join(parts)
 
 
-def load_world(root: Path) -> tuple[LoadedWorld, list[Issue]]:
-    """read the world at *root*; return what loaded plus every issue found."""
-    root = root.resolve()
+#: in-process entity cache (arch §"performance"): root -> fingerprint of the
+#: world's files, plus the loaded world and its issues. files stay the truth —
+#: any change to an entity file, `snorri.toml` or `style.md` changes the
+#: fingerprint and the next load re-reads from disk. the cache only ever skips
+#: re-parsing files that provably did not change (path, mtime_ns, size), the
+#: same staleness key the search index uses.
+_CACHE: dict[Path, tuple[tuple[tuple[str, int, int], ...], LoadedWorld, list[Issue]]] = {}
+
+
+def _fingerprint(root: Path) -> tuple[tuple[str, int, int], ...]:
+    """(path, mtime_ns, size) of every file the loader reads."""
+    entries: list[tuple[str, int, int]] = []
+    for path in sorted((root / "world").rglob("*.md")):
+        stat = path.stat()
+        entries.append((str(path), stat.st_mtime_ns, stat.st_size))
+    for extra in (root / "snorri.toml", root / "style.md"):
+        if extra.is_file():
+            stat = extra.stat()
+            entries.append((str(extra), stat.st_mtime_ns, stat.st_size))
+    return tuple(entries)
+
+
+def _read_entity_files(root: Path, world: LoadedWorld) -> list[Issue]:
+    """parse every entity file under `world/` into *world*, collecting issues."""
     issues: list[Issue] = []
-    world = LoadedWorld(
-        root=root,
-        entities={},
-        sources={},
-        bodies={},
-        extras={},
-        config={},
-        style=None,
-        session_dirs=[],
-    )
-
-    # config
-    config_path = root / "snorri.toml"
-    if not config_path.exists():
-        issues.append(Issue("config", config_path, None, "no snorri.toml: not a snorri world?"))
-    else:
-        try:
-            with config_path.open("rb") as handle:
-                world.config = tomllib.load(handle)
-        except tomllib.TOMLDecodeError as exc:
-            issues.append(Issue("config", config_path, None, f"malformed snorri.toml: {exc}"))
-
-    # style guide
-    style_path = root / "style.md"
-    if style_path.exists():
-        world.style = style_path.read_text(encoding="utf-8")
-
-    # sessions
-    sessions_dir = root / "sessions"
-    if sessions_dir.is_dir():
-        world.session_dirs = sorted(path for path in sessions_dir.iterdir() if path.is_dir())
-
-    # entities
     for dir_name in WORLD_TYPE_DIRS:
         type_dir = root / "world" / dir_name
         if not type_dir.is_dir():
@@ -140,5 +128,59 @@ def load_world(root: Path) -> tuple[LoadedWorld, list[Issue]]:
             world.sources[entity.id] = path
             world.bodies[entity.id] = body
             world.extras[entity.id] = extras
+    return issues
 
+
+def load_world(root: Path) -> tuple[LoadedWorld, list[Issue]]:
+    """read the world at *root*; return what loaded plus every issue found.
+
+    results are cached per process behind a stat fingerprint, so repeated
+    loads inside one long-lived process (tui, mcp server, benchmark) stay
+    cheap; a changed file is re-read on the next call.
+    """
+    root = root.resolve()
+    try:
+        fingerprint = _fingerprint(root)
+    except OSError:
+        fingerprint = ()
+    cached = _CACHE.get(root)
+    if cached is not None and cached[0] == fingerprint:
+        return cached[1], cached[2]
+    issues: list[Issue] = []
+    world = LoadedWorld(
+        root=root,
+        entities={},
+        sources={},
+        bodies={},
+        extras={},
+        config={},
+        style=None,
+        session_dirs=[],
+    )
+
+    # config
+    config_path = root / "snorri.toml"
+    if not config_path.exists():
+        issues.append(Issue("config", config_path, None, "no snorri.toml: not a snorri world?"))
+    else:
+        try:
+            with config_path.open("rb") as handle:
+                world.config = tomllib.load(handle)
+        except tomllib.TOMLDecodeError as exc:
+            issues.append(Issue("config", config_path, None, f"malformed snorri.toml: {exc}"))
+
+    # style guide
+    style_path = root / "style.md"
+    if style_path.exists():
+        world.style = style_path.read_text(encoding="utf-8")
+
+    # sessions
+    sessions_dir = root / "sessions"
+    if sessions_dir.is_dir():
+        world.session_dirs = sorted(path for path in sessions_dir.iterdir() if path.is_dir())
+
+    # entities
+    issues.extend(_read_entity_files(root, world))
+
+    _CACHE[root] = (fingerprint, world, issues)
     return world, issues

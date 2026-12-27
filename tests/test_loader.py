@@ -187,3 +187,17 @@ def test_issue_dataclass_shape() -> None:
     issue: Issue = Issue(rule="schema", path=Path("a/b.md"), entity_id="npc.x", message="boom")
     assert issue.rule == "schema"
     assert "boom" in issue.format()
+
+
+def test_the_load_cache_rereads_changed_files(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = _write(root, "world/npcs/bram-aleson.md", NPC_FILE)
+    first, _ = load_world(root)
+    assert "npc.bram-aleson" in first.entities
+    # a changed file invalidates the cache: the next load re-reads from disk
+    path.write_text(NPC_FILE.replace("attitude: wary", "attitude: friendly"), encoding="utf-8")
+    second, _ = load_world(root)
+    assert second.entities["npc.bram-aleson"].attitude == "friendly"  # type: ignore[union-attr]
+    # an untouched world comes back from the cache, identical
+    third, _ = load_world(root)
+    assert third is second
