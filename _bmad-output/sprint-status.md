@@ -40,7 +40,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | story | title | priority | status | notes |
 | --- | --- | --- | --- | --- |
 | s2.1 | event model and writer | m | ✅ done | `core/events.py`: session start/end, append with scan-based seq + fsync, damaged-line errors (file:line); `snorri session start/end`; `check` reports event-log damage (commit pending) |
-| s2.2 | logging commands (`update <aspect>` dialect) | m | ⚪ ready | 11 aspects → 13 event types; loose name matching; unique-item guard |
+| s2.2 | logging commands (`update <aspect>` dialect) | m | ✅ done | `core/resolve.py` (loose names, ambiguity, draft hints) + `services/play.py` (custody forms, party-actor default, unique/clock guards) + 11 `snorri update` subcommands; exit 2 + candidates on ambiguity |
 | s2.3 | state replay (tests first) | m | ✅ done | `core/replay.py`: pure two-pass replay; attitude (pc > party > baseline), knowledge, holder, npc location, clock, situation status, party location; 15 golden-state tests |
 | s2.4 | retraction and undo | m | ✅ done | `retract_event` + `snorri undo <event-id>`; permanent, target's session file, `--day` placement; refuses retracting retractions and double retractions |
 | s2.5 | lookup commands | m | ⚪ ready | `snorri find` / `snorri show` over the fts index + replayed state |

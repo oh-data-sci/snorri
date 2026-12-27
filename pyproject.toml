@@ -84,6 +84,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "D"]
+# typer builds its commands from the parameter signatures: many options per
+# command are the dialect, not a smell.
+"src/snorri/cli.py" = ["PLR0913", "PLR0917", "B008"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

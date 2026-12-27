@@ -69,6 +69,10 @@ snorri link <id> --relation R --target T [--root PATH] [--json]       # link ent
 snorri session start [--day N] [--root PATH] [--json]                 # open a session (s2.1)
 snorri session end [--root PATH] [--json]                             # close it (s2.1)
 snorri undo <event-id> [--day N] [--root PATH] [--json]               # retract an event (s2.4)
+
+snorri update <aspect> [options] [--root PATH] [--json]               # log one event (s2.2)
+# aspects: visit meet interact attitude knowledge owner position state clock status note
+# exit codes: 0 ok, 1 user error, 2 ambiguous name (candidates listed), 3 world error
 ```
 
 state replay lives in `core/replay.py` (pure: canon + events in, `WorldState`

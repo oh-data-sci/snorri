@@ -9,23 +9,36 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import typer
 import yaml
 
-from snorri.core.events import EventLogError, SessionInfo, end_session, retract_event, start_session
+from snorri.core.events import (
+    DamagedEventLogError,
+    EventLogError,
+    SessionInfo,
+    end_session,
+    retract_event,
+    start_session,
+)
 from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
 from snorri.core.load import load_world
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
+from snorri.core.resolve import AmbiguousReferenceError, UnknownReferenceError
+from snorri.core.schemas.events import EventValidationError
 from snorri.core.schemas.seq import SeqOverflowError
 from snorri.core.search import SearchIndex
 from snorri.core.validate import check_world
+from snorri.services.play import Common, PlayError, record_update
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
 
 session_app = typer.Typer(add_completion=False, help="open and close sessions.")
 app.add_typer(session_app, name="session")
+
+update_app = typer.Typer(add_completion=False, help="log one event per aspect: `snorri update <aspect>`.")
+app.add_typer(update_app, name="update")
 
 _ROOT_HELP = "path to the world repository (default: discovered from the working directory)."
 
@@ -36,17 +49,28 @@ def _root() -> None:
 
 
 def _emit(
-    *, json_out: bool, ok: bool, data: object = None, message: str = "", code: str = "user_error"
+    *,
+    json_out: bool,
+    ok: bool,
+    data: object = None,
+    message: str = "",
+    code: str = "user_error",
+    candidates: list[str] | None = None,
 ) -> None:
     if json_out:
         payload: dict[str, object] = {"ok": ok}
         if ok:
             payload["data"] = data
         else:
-            payload["error"] = {"code": code, "message": message}
+            error: dict[str, object] = {"code": code, "message": message}
+            if candidates is not None:
+                error["candidates"] = candidates
+            payload["error"] = error
         typer.echo(json.dumps(payload))
     elif not ok:
         typer.echo(f"error: {message}", err=True)
+        if candidates:
+            typer.echo("candidates: " + ", ".join(candidates), err=True)
     elif message:
         typer.echo(message)
 
@@ -80,7 +104,7 @@ def _session_data(root: Path, info: SessionInfo) -> dict[str, Any]:
 @session_app.command("start")
 def session_start(
     day: int = typer.Option(1, "--day", help="in-world day the session opens on (1..365)."),
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """open a new session."""
@@ -100,7 +124,7 @@ def session_start(
 
 @session_app.command("end")
 def session_end(
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """close the active session."""
@@ -124,7 +148,7 @@ def undo(
     day: int | None = typer.Option(
         None, "--day", help="in-world day for the retraction (default: the target session's current day)."
     ),
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """retract an event; the log is never edited, only appended to."""
@@ -149,7 +173,7 @@ def undo(
 
 @app.command()
 def init(
-    path: Path = typer.Argument(Path.cwd(), help="directory to initialise; created if missing."),  # noqa: B008
+    path: Path = typer.Argument(Path.cwd(), help="directory to initialise; created if missing."),
     force: bool = typer.Option(False, "--force", help="allow a non-empty directory."),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
@@ -168,8 +192,8 @@ def create(
         help="entity type: location, npc, pc, culture, faction, item, history, situation."
     ),
     name: str = typer.Option(..., "--name", help="entity name; the id slug is derived from it."),
-    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),  # noqa: B008
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """create a canon entity by hand (a gm edit, not an event)."""
@@ -187,8 +211,8 @@ def create(
 @app.command()
 def edit(
     entity_id: str = typer.Argument(help="entity id, e.g. npc.bram-aleson."),
-    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),  # noqa: B008
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """edit an entity's frontmatter; the prose body is preserved."""
@@ -205,7 +229,7 @@ def edit(
 @app.command()
 def retire(
     entity_id: str = typer.Argument(help="entity id to retire."),
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """retire an entity (status: retired); it stays in the file."""
@@ -223,7 +247,7 @@ def link(
     entity_id: str = typer.Argument(help="entity id the link starts from."),
     relation: str = typer.Option(..., "--relation", help="name of the relation, e.g. works_at."),
     target: str = typer.Option(..., "--target", help="entity id the link points at; must exist."),
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """link one entity to another."""
@@ -243,7 +267,7 @@ def link(
 
 @app.command()
 def check(
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """validate the world; report errors with file and rule."""
@@ -278,7 +302,7 @@ def check(
 @app.command()
 def index(
     rebuild: bool = typer.Option(False, "--rebuild", help="force a full rebuild of the index."),
-    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
     """build or refresh .snorri/index.db (a disposable cache; invariant 1)."""
@@ -302,6 +326,335 @@ def index(
         ok=True,
         data={"entities": len(world.entities)},
         message=f"index {action}: {len(world.entities)} entities",
+    )
+
+
+DayOpt = Annotated[
+    int | None, typer.Option("--day", help="in-world day (default: the session's current day).")
+]
+WorldTimeOpt = Annotated[str, typer.Option("--world-time", help="free-text in-world time, for display only.")]
+PresentOpt = Annotated[
+    list[str] | None, typer.Option("--present", help="who witnessed the event; pc or npc, repeatable.")
+]
+NoteOpt = Annotated[str, typer.Option("--note", help="free text stored in the event's note field.")]
+RootOpt = Annotated[Path | None, typer.Option("--root", help=_ROOT_HELP)]
+JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output.")]
+
+
+def _run_update(
+    aspect: str,
+    refs: dict[str, Any],
+    *,
+    day: int | None,
+    world_time: str,
+    present: list[str] | None,
+    note: str,
+    root: Path | None,
+    json_out: bool,
+) -> None:
+    """resolve, log and report one `snorri update <aspect>`."""
+    common = Common(day=day, world_time=world_time, present=tuple(present or ()), note=note)
+    try:
+        world_root = _resolve_root(root)
+        event = record_update(world_root, aspect, refs, common)
+    except AmbiguousReferenceError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc), code="ambiguous_name", candidates=exc.candidates)
+        raise typer.Exit(code=2) from exc
+    except DamagedEventLogError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc), code="world_error")
+        raise typer.Exit(code=3) from exc
+    except (
+        LifecycleError,
+        UnknownReferenceError,
+        PlayError,
+        EventValidationError,
+        EventLogError,
+        SeqOverflowError,
+    ) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={
+            "id": event.id,
+            "event_seq": event.event_seq,
+            "type": event.type.value,
+            "session": event.session,
+            "day": event.day,
+        },
+        message=f"logged {event.type.value} {event.id} (seq {event.event_seq})",
+    )
+
+
+@update_app.command("visit")
+def update_visit(
+    location: str = typer.Option(..., "--location", help="where the party went."),
+    with_pc: list[str] = typer.Option([], "--with", help="specific pcs; default: every canon pc."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """the party goes somewhere (visited)."""
+    _run_update(
+        "visit",
+        {"location": location, "with": with_pc},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("meet")
+def update_meet(
+    npc: str = typer.Option(..., "--npc", help="who the party met."),
+    summary: str = typer.Option("", "--summary", help="what happened, briefly."),
+    with_pc: list[str] = typer.Option([], "--with", help="specific pcs; default: every canon pc."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """the party meets an npc (met)."""
+    _run_update(
+        "meet",
+        {"npc": npc, "summary": summary, "with": with_pc},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("interact")
+def update_interact(
+    entity: str = typer.Option(..., "--entity", help="the npc or location interacted with."),
+    summary: str = typer.Option(..., "--summary", help="the recorded exchange or occurrence."),
+    with_pc: list[str] = typer.Option([], "--with", help="specific pcs; default: every canon pc."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """any recorded exchange or occurrence (interaction)."""
+    _run_update(
+        "interact",
+        {"entity": entity, "summary": summary, "with": with_pc},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("attitude")
+def update_attitude(
+    npc: str = typer.Option(..., "--npc", help="the npc whose attitude changed."),
+    toward: str = typer.Option(..., "--toward", help="'party', or the pc this applies to."),
+    to: str = typer.Option(..., "--to", help="hostile, wary, neutral, friendly or devoted."),
+    why: str = typer.Option("", "--why", help="the short reason; stored in the event's note field."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """how an npc feels toward the party or one pc (attitude_changed)."""
+    _run_update(
+        "attitude",
+        {"npc": npc, "toward": toward, "to": to, "why": why},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("knowledge")
+def update_knowledge(
+    pc: list[str] = typer.Option([], "--pc", help="a pc who learned the fact; repeatable."),
+    fact: str = typer.Option(..., "--fact", help="the fact's id or local part."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """who learned a fact (learned)."""
+    _run_update(
+        "knowledge",
+        {"pcs": pc, "fact": fact},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("owner")
+def update_owner(
+    item: str = typer.Option(..., "--item", help="the item that changed hands."),
+    from_pc: str = typer.Option("", "--from", help="the pc who gave or dropped it."),
+    to_pc: str = typer.Option("", "--to", help="who received it (took: a pc; gave: a pc or npc)."),
+    at: str = typer.Option("", "--at", help="where it was dropped (dropped form only)."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """who holds an item: --to (took), --from --to (gave), --from (dropped)."""
+    _run_update(
+        "owner",
+        {"item": item, "from": from_pc, "to": to_pc, "at": at},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("position")
+def update_position(
+    npc: str = typer.Option(..., "--npc", help="the npc that moved."),
+    to: str = typer.Option(..., "--to", help="the destination location."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """where an npc is (npc_moved)."""
+    _run_update(
+        "position",
+        {"npc": npc, "to": to},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("state")
+def update_state(
+    entity: str = typer.Option(..., "--entity", help="any entity the world changed around."),
+    text: str = typer.Option(..., "--text", help="what changed, in free text."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """a free-text world change (state_changed)."""
+    _run_update(
+        "state",
+        {"entity": entity, "text": text},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("clock")
+def update_clock(
+    situation: str = typer.Option(..., "--situation", help="the situation whose clock advances."),
+    to: int = typer.Option(..., "--to", help="the new clock position; must be at least the current one."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """a situation's clock advances (clock_advanced)."""
+    _run_update(
+        "clock",
+        {"situation": situation, "to": to},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("status")
+def update_status(
+    situation: str = typer.Option(..., "--situation", help="the situation."),
+    set_to: str = typer.Option(..., "--set", help="open, resolved or abandoned."),
+    resolution: str = typer.Option("", "--resolution", help="required when the status is resolved."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """a situation is open, resolved or abandoned (situation_status)."""
+    _run_update(
+        "status",
+        {"situation": situation, "set": set_to, "resolution": resolution},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
+    )
+
+
+@update_app.command("note")
+def update_note(
+    text: str = typer.Option(..., "--text", help="the remark."),
+    about: str = typer.Option("", "--about", help="what the remark is about; any entity."),
+    day: DayOpt = None,
+    world_time: WorldTimeOpt = "",
+    present: PresentOpt = None,
+    note: NoteOpt = "",
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """a remark about anything (note)."""
+    _run_update(
+        "note",
+        {"text": text, "about": about},
+        day=day,
+        world_time=world_time,
+        present=present,
+        note=note,
+        root=root,
+        json_out=json_out,
     )
 
 
