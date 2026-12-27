@@ -15,7 +15,9 @@ import typer
 import yaml
 
 from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
+from snorri.core.load import load_world
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
+from snorri.core.search import SearchIndex
 from snorri.core.validate import check_world
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
@@ -192,6 +194,38 @@ def check(
                 typer.echo(message, err=True)
         raise typer.Exit(code=3)
     _emit(json_out=json_out, ok=True, data={"issues": 0}, message="world is valid")
+
+
+@app.command()
+def index(
+    rebuild: bool = typer.Option(  # noqa: B008
+        False, "--rebuild", help="force a full rebuild of the index."
+    ),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """build or refresh .snorri/index.db (a disposable cache; invariant 1)."""
+    try:
+        world_root = _resolve_root(root)
+        world, issues = load_world(world_root)
+        if issues:
+            raise LifecycleError(f"world has issues; run `snorri check` first ({len(issues)})")
+        with SearchIndex.open(world_root) as search_index:
+            if rebuild:
+                search_index.rebuild(world)
+                action = "rebuilt"
+            else:
+                search_index.sync(world)
+                action = "synced"
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={"entities": len(world.entities)},
+        message=f"index {action}: {len(world.entities)} entities",
+    )
 
 
 def main() -> None:
