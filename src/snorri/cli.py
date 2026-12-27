@@ -16,6 +16,7 @@ import yaml
 
 from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
+from snorri.core.validate import check_world
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
 
@@ -45,7 +46,10 @@ def _emit(
 
 def _resolve_root(root: Path | None) -> Path:
     if root is not None:
-        return root.resolve()
+        resolved = root.resolve()
+        if not resolved.is_dir():
+            raise LifecycleError(f"{root} is not a directory")
+        return resolved
     for candidate in (Path.cwd(), *Path.cwd().parents):
         if (candidate / "snorri.toml").exists():
             return candidate
@@ -154,6 +158,40 @@ def link(
         data={"id": entity.id, "relation": relation, "target": target},
         message=f"linked {entity.id} --{relation}--> {target}",
     )
+
+
+@app.command()
+def check(
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """validate the world; report errors with file and rule."""
+    try:
+        world_root = _resolve_root(root)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    issues = check_world(world_root)
+    if issues:
+        messages = [issue.format() for issue in issues]
+        if json_out:
+            typer.echo(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "error": {
+                            "code": "validation",
+                            "message": f"{len(issues)} issue(s)",
+                            "issues": messages,
+                        },
+                    }
+                )
+            )
+        else:
+            for message in messages:
+                typer.echo(message, err=True)
+        raise typer.Exit(code=3)
+    _emit(json_out=json_out, ok=True, data={"issues": 0}, message="world is valid")
 
 
 def main() -> None:
