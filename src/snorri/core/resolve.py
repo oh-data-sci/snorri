@@ -74,12 +74,13 @@ def _name_tier(entity_name: str, query: str, normalized: str) -> bool:
     return name.removeprefix("the ") == normalized or normalized.removeprefix("the ") == name
 
 
-def _canon_ids(world: LoadedWorld, kinds: tuple[str, ...]) -> list[str]:
+def _canon_ids(world: LoadedWorld, kinds: tuple[str, ...], *, include_retired: bool = False) -> list[str]:
     allowed = set(ALL_KINDS) if "any" in kinds else set(kinds)
+    statuses = {EntityStatus.CANON, EntityStatus.RETIRED} if include_retired else {EntityStatus.CANON}
     return sorted(
         entity_id
         for entity_id, entity in world.entities.items()
-        if entity.status is EntityStatus.CANON and entity_id.split(".", 1)[0] in allowed
+        if entity.status in statuses and entity_id.split(".", 1)[0] in allowed
     )
 
 
@@ -107,10 +108,19 @@ def _tiers(ids: list[str], world: LoadedWorld, query: str) -> list[list[str]]:
 
 
 def resolve_reference(
-    world: LoadedWorld, query: str, kinds: tuple[str, ...], root: Path | None = None
+    world: LoadedWorld,
+    query: str,
+    kinds: tuple[str, ...],
+    root: Path | None = None,
+    *,
+    include_retired: bool = False,
 ) -> str:
-    """resolve a loose reference to exactly one canon entity id of the given kinds."""
-    ids = _canon_ids(world, kinds)
+    """resolve a loose reference to exactly one canon entity id of the given kinds.
+
+    retired entities are excluded by default; *include_retired* widens the
+    search for lookup commands (prd "draft semantics").
+    """
+    ids = _canon_ids(world, kinds, include_retired=include_retired)
     for tier in _tiers(ids, world, query):
         if tier:
             if len(tier) > 1:

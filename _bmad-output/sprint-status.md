@@ -43,7 +43,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | s2.2 | logging commands (`update <aspect>` dialect) | m | ✅ done | `core/resolve.py` (loose names, ambiguity, draft hints) + `services/play.py` (custody forms, party-actor default, unique/clock guards) + 11 `snorri update` subcommands; exit 2 + candidates on ambiguity |
 | s2.3 | state replay (tests first) | m | ✅ done | `core/replay.py`: pure two-pass replay; attitude (pc > party > baseline), knowledge, holder, npc location, clock, situation status, party location; 15 golden-state tests |
 | s2.4 | retraction and undo | m | ✅ done | `retract_event` + `snorri undo <event-id>`; permanent, target's session file, `--day` placement; refuses retracting retractions and double retractions |
-| s2.5 | lookup commands | m | ⚪ ready | `snorri find` / `snorri show` over the fts index + replayed state |
+| s2.5 | lookup commands | m | ✅ done | `snorri find` over the fts index (retired excluded by default, `--retired` to include) + `snorri show <reference>` with replayed state slice (attitude, location, holder, clock, status, fact knowers); ambiguity exits 2 with candidates |
 | s2.6 | mock session acceptance test | m | ⚪ ready | scripted session replays to expected state; 200 ms benchmark on 2,000 entities |
 
 ## blockers

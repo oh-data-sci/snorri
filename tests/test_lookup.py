@@ -1,0 +1,194 @@
+"""tests for the lookup commands (story s2.5; prd "command line").
+
+`snorri find` searches the fts index over canon and retired entities, with
+retired excluded by default; `snorri show` resolves a loose reference and
+prints the entity plus its replayed state slice.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from snorri.cli import app
+from snorri.core.events import start_session
+from snorri.core.resolve import AmbiguousReferenceError, UnknownReferenceError
+from snorri.services.lookup import find_entities, show_entity
+from snorri.services.play import Common, record_update
+
+runner = CliRunner()
+VILLAGE = Path(__file__).resolve().parents[1] / "examples" / "village"
+
+RETIRED_NPC = """---
+id: npc.old-bram
+name: Old Bram
+type: npc
+status: retired
+---
+bram's father, long retired from the road.
+"""
+
+
+@pytest.fixture
+def village(tmp_path: Path) -> Path:
+    copy = tmp_path / "village"
+    shutil.copytree(VILLAGE, copy)
+    start_session(copy, day=1)
+    return copy
+
+
+def _update(root: Path, aspect: str, refs: dict[str, object]) -> None:
+    record_update(root, aspect, refs, Common())
+
+
+# -- find ------------------------------------------------------------------------
+
+
+def test_find_matches_names_aliases_tags_and_prose(village: Path) -> None:
+    assert find_entities(village, "tarred barrel")[0].id == "location.tarred-barrel"
+    assert find_entities(village, "the barman")[0].id == "npc.bram-aleson"
+    assert any(hit.id == "location.tarred-barrel" for hit in find_entities(village, "tavern"))
+
+
+def test_find_tolerates_typos(village: Path) -> None:
+    # a golden typo query from the milestone-1 suite
+    assert any(hit.id == "location.harbour" for hit in find_entities(village, "harbrour"))
+
+
+def test_find_ranks_the_best_hit_first(village: Path) -> None:
+    hits = find_entities(village, "tarred barrell")
+    assert hits[0].id == "location.tarred-barrel"
+
+
+def test_find_excludes_retired_by_default(village: Path) -> None:
+    (village / "world" / "npcs" / "old-bram.md").write_text(RETIRED_NPC, encoding="utf-8")
+    assert all(hit.id != "npc.old-bram" for hit in find_entities(village, "old bram"))
+    assert any(hit.id == "npc.old-bram" for hit in find_entities(village, "old bram", include_retired=True))
+
+
+def test_find_a_query_that_matches_nothing_returns_no_hits(village: Path) -> None:
+    assert find_entities(village, "qqzzxx") == []
+
+
+# -- show --------------------------------------------------------------------------
+
+
+def test_show_prints_the_entity_and_its_body(village: Path) -> None:
+    view = show_entity(village, "bram-aleson")
+    assert view.entity_id == "npc.bram-aleson"
+    assert view.name == "bram aleson"
+    assert view.status == "canon"
+    assert "rolls barrels of ale" in view.body  # the prose body
+
+
+def test_show_includes_replayed_attitude_and_location(village: Path) -> None:
+    _update(village, "attitude", {"npc": "bram", "toward": "party", "to": "friendly"})
+    _update(village, "position", {"npc": "bram", "to": "harbour"})
+    view = show_entity(village, "bram")
+    assert view.state["attitude"] == {"baseline": "wary", "party": "friendly", "per_pc": {}}
+    assert view.state["location"] == "location.harbour"
+
+
+def test_show_resolves_a_pc_specific_attitude(village: Path) -> None:
+    _update(village, "attitude", {"npc": "bram", "toward": "asa", "to": "wary"})
+    view = show_entity(village, "bram")
+    attitude = view.state["attitude"]
+    assert isinstance(attitude, dict)
+    assert attitude["per_pc"] == {"pc.asa": "wary"}
+
+
+def test_show_an_item_shows_who_holds_it(village: Path) -> None:
+    _update(village, "owner", {"item": "silver-key", "to": "asa"})
+    view = show_entity(village, "silver-key")
+    assert view.state["holder"] == "pc.asa"
+
+
+def test_show_a_situation_shows_clock_and_status(village: Path) -> None:
+    _update(village, "clock", {"situation": "smuggling", "to": 2})
+    view = show_entity(village, "smuggling")
+    assert view.state["clock_position"] == 2
+    assert view.state["status"] is None
+
+
+def test_show_facts_list_who_knows_them(village: Path) -> None:
+    _update(village, "knowledge", {"pcs": ("asa",), "fact": "cellar-smuggling"})
+    view = show_entity(village, "bram")
+    facts = {fact["id"]: fact for fact in view.facts}
+    assert facts["fact.cellar-smuggling"]["known_by"] == ["npc.bram-aleson", "pc.asa"]
+
+
+def test_show_a_location_shows_the_party_when_they_are_there(village: Path) -> None:
+    _update(village, "visit", {"location": "mill"})
+    assert show_entity(village, "mill").state["party_here"] is True
+    assert show_entity(village, "harbour").state["party_here"] is False
+
+
+def test_show_is_ambiguous_with_candidates(village: Path) -> None:
+    with pytest.raises(AmbiguousReferenceError) as excinfo:
+        show_entity(village, "the")
+    assert "item.silver-key" in excinfo.value.candidates
+
+
+def test_show_an_unknown_entity_names_a_pending_draft(village: Path) -> None:
+    draft = village / "drafts" / "proposal-001" / "world" / "npcs"
+    draft.mkdir(parents=True)
+    (draft / "old-bram.md").write_text(RETIRED_NPC.replace("retired", "canon"), encoding="utf-8")
+    with pytest.raises(UnknownReferenceError) as excinfo:
+        show_entity(village, "old bram")
+    assert excinfo.value.drafts == ["proposal-001"]
+
+
+def test_show_can_include_retired(village: Path) -> None:
+    (village / "world" / "npcs" / "old-bram.md").write_text(RETIRED_NPC, encoding="utf-8")
+    with pytest.raises(UnknownReferenceError):
+        show_entity(village, "old bram")
+    view = show_entity(village, "old bram", include_retired=True)
+    assert view.entity_id == "npc.old-bram"
+    assert view.status == "retired"
+
+
+# -- cli ----------------------------------------------------------------------------
+
+
+def test_cli_find(village: Path) -> None:
+    result = runner.invoke(app, ["find", "tarred barrel", "--root", str(village), "--json"])
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is True
+    assert payload["data"][0]["id"] == "location.tarred-barrel"
+
+
+def test_cli_find_human_readable(village: Path) -> None:
+    result = runner.invoke(app, ["find", "silver key", "--root", str(village)])
+    assert result.exit_code == 0, result.stdout
+    assert "item.silver-key" in result.stdout
+
+
+def test_cli_show_with_replayed_state(village: Path) -> None:
+    _update(village, "owner", {"item": "silver-key", "to": "asa"})
+    result = runner.invoke(app, ["show", "silver-key", "--root", str(village), "--json"])
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["data"]["state"]["holder"] == "pc.asa"
+
+
+def test_cli_show_ambiguity_exits_two(village: Path) -> None:
+    result = runner.invoke(app, ["show", "the", "--root", str(village), "--json"])
+    assert result.exit_code == 2
+    payload = json.loads(result.stdout)
+    assert payload["error"]["code"] == "ambiguous_name"
+
+
+def test_cli_show_unknown_exits_one(village: Path) -> None:
+    result = runner.invoke(app, ["show", "nobody", "--root", str(village), "--json"])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout)["ok"] is False
+
+
+def test_cli_find_needs_a_query(village: Path) -> None:
+    result = runner.invoke(app, ["find", "--root", str(village)])
+    assert result.exit_code != 0

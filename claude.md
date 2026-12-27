@@ -73,10 +73,14 @@ snorri undo <event-id> [--day N] [--root PATH] [--json]               # retract 
 snorri update <aspect> [options] [--root PATH] [--json]               # log one event (s2.2)
 # aspects: visit meet interact attitude knowledge owner position state clock status note
 # exit codes: 0 ok, 1 user error, 2 ambiguous name (candidates listed), 3 world error
+
+snorri find <query> [--limit N] [--retired] [--root PATH] [--json]    # search (s2.5)
+snorri show <reference> [--retired] [--root PATH] [--json]            # one entity + replayed state (s2.5)
 ```
 
 state replay lives in `core/replay.py` (pure: canon + events in, `WorldState`
-out); undo will append `retracted` events (s2.4).
+out); `services/play.py` owns the update dialect, `services/lookup.py` the
+find/show commands.
 
 `--root` defaults to the nearest directory containing `snorri.toml` (searched
 upward from cwd). exit codes: 0 ok, 1 user error, 2 ambiguity, 3 validation.

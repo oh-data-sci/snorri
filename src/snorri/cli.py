@@ -30,6 +30,7 @@ from snorri.core.schemas.events import EventValidationError
 from snorri.core.schemas.seq import SeqOverflowError
 from snorri.core.search import SearchIndex
 from snorri.core.validate import check_world
+from snorri.services.lookup import find_entities, show_entity
 from snorri.services.play import Common, PlayError, record_update
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
@@ -656,6 +657,83 @@ def update_note(
         root=root,
         json_out=json_out,
     )
+
+
+@app.command()
+def find(
+    query: str = typer.Argument(help="what to look for; names, aliases, tags and prose, typos tolerated."),
+    limit: int = typer.Option(10, "--limit", help="most hits to show."),
+    retired: bool = typer.Option(False, "--retired", help="include retired entities."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """search the world (names, aliases, tags, prose)."""
+    world_root = _resolve_root(root)
+    hits = find_entities(world_root, query, limit=limit, include_retired=retired)
+    if json_out:
+        _emit(
+            json_out=True,
+            ok=True,
+            data=[{"score": hit.score, "id": hit.id, "name": hit.name, "path": hit.path} for hit in hits],
+        )
+        return
+    if not hits:
+        typer.echo("no matches")
+        return
+    for hit in hits:
+        typer.echo(f"{hit.id}  {hit.name}  ({hit.path})")
+
+
+@app.command()
+def show(
+    reference: str = typer.Argument(help="the entity: id, name, alias or slug, matched loosely."),
+    retired: bool = typer.Option(False, "--retired", help="resolve retired entities too."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """one entity, with its replayed state."""
+    try:
+        world_root = _resolve_root(root)
+        view = show_entity(world_root, reference, include_retired=retired)
+    except AmbiguousReferenceError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc), code="ambiguous_name", candidates=exc.candidates)
+        raise typer.Exit(code=2) from exc
+    except UnknownReferenceError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        data = {
+            "id": view.entity_id,
+            "type": view.type,
+            "name": view.name,
+            "aliases": view.aliases,
+            "tags": view.tags,
+            "status": view.status,
+            "links": view.links,
+            "facts": view.facts,
+            "body": view.body,
+            "state": view.state,
+        }
+        _emit(json_out=True, ok=True, data=data)
+        return
+    typer.echo(f"{view.entity_id} — {view.name} ({view.status})")
+    if view.aliases:
+        typer.echo("aliases: " + ", ".join(view.aliases))
+    if view.tags:
+        typer.echo("tags: " + ", ".join(view.tags))
+    for link in view.links:
+        typer.echo(f"link: {link['relation']} -> {link['target']}")
+    for fact in view.facts:
+        known = ", ".join(str(who) for who in fact["known_by"]) or "nobody"
+        typer.echo(f"fact: {fact['id']} ({'true' if fact['truth'] else 'rumor'}) — known by {known}")
+    if view.body.strip():
+        typer.echo("")
+        typer.echo(view.body.strip())
+    if view.state:
+        typer.echo("")
+        typer.echo("state (replayed):")
+        for key, value in view.state.items():
+            typer.echo(f"  {key}: {value}")
 
 
 def main() -> None:
