@@ -70,6 +70,9 @@ snorri session start [--day N] [--root PATH] [--json]                 # open a s
 snorri session end [--root PATH] [--json]                             # close it (s2.1)
 ```
 
+state replay lives in `core/replay.py` (pure: canon + events in, `WorldState`
+out); undo will append `retracted` events (s2.4).
+
 `--root` defaults to the nearest directory containing `snorri.toml` (searched
 upward from cwd). exit codes: 0 ok, 1 user error, 2 ambiguity, 3 validation.
 

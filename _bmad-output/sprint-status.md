@@ -41,8 +41,8 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | --- | --- | --- | --- | --- |
 | s2.1 | event model and writer | m | ✅ done | `core/events.py`: session start/end, append with scan-based seq + fsync, damaged-line errors (file:line); `snorri session start/end`; `check` reports event-log damage (commit pending) |
 | s2.2 | logging commands (`update <aspect>` dialect) | m | ⚪ ready | 11 aspects → 13 event types; loose name matching; unique-item guard |
-| s2.3 | state replay (tests first) | m | ⚪ ready | two-pass replay; attitude, knowledge, holder, location, clock |
-| s2.4 | retraction and undo | m | ⚪ ready | `snorri undo`; permanent, target's session file |
+| s2.3 | state replay (tests first) | m | ✅ done | `core/replay.py`: pure two-pass replay; attitude (pc > party > baseline), knowledge, holder, npc location, clock, situation status, party location; 15 golden-state tests |
+| s2.4 | retraction and undo | m | 🔵 in progress | `snorri undo`; permanent, target's session file |
 | s2.5 | lookup commands | m | ⚪ ready | `snorri find` / `snorri show` over the fts index + replayed state |
 | s2.6 | mock session acceptance test | m | ⚪ ready | scripted session replays to expected state; 200 ms benchmark on 2,000 entities |
 
