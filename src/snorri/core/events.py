@@ -202,6 +202,37 @@ def append_event(  # noqa: PLR0913  # the event writer takes the whole envelope
     return event
 
 
+def retract_event(root: Path, event_id: str, *, day: int | None = None) -> Event:
+    """append a `retracted` event naming *event_id* to the target's session.
+
+    retraction is permanent (prd "events"): a retraction cannot itself be
+    retracted, an already-retracted event is refused, and a correction is
+    always a new event. the retraction is dated with *day* (default: the
+    target session's current day), so file order and `event_seq` order agree.
+    """
+    target: Event | None = None
+    retracted: set[str] = set()
+    for session in session_numbers(root):
+        for event in read_events(root, session):
+            if event.type is EventType.RETRACTED:
+                retracted.add(event.data.retracts[0])  # type: ignore[union-attr]
+            if target is None and event.id == event_id:
+                target = event
+    if target is None:
+        raise EventLogError(f"no event with id {event_id}")
+    if target.type is EventType.RETRACTED:
+        raise EventLogError("a retraction cannot itself be retracted")
+    if event_id in retracted:
+        raise EventLogError(f"event {event_id} is already retracted")
+    return append_event(
+        root,
+        event_type=EventType.RETRACTED,
+        data={"retracts": [event_id]},
+        day=day,
+        session=target.session,
+    )
+
+
 __all__ = [
     "ActiveSessionError",
     "DamagedEventLogError",
@@ -215,6 +246,7 @@ __all__ = [
     "end_session",
     "event_log_path",
     "read_events",
+    "retract_event",
     "session_numbers",
     "start_session",
 ]

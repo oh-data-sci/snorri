@@ -14,7 +14,7 @@ from typing import Any
 import typer
 import yaml
 
-from snorri.core.events import EventLogError, SessionInfo, end_session, start_session
+from snorri.core.events import EventLogError, SessionInfo, end_session, retract_event, start_session
 from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
 from snorri.core.load import load_world
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
@@ -115,6 +115,35 @@ def session_end(
         ok=True,
         data=_session_data(world_root, info),
         message=f"session {info.number} ended",
+    )
+
+
+@app.command()
+def undo(
+    event_id: str = typer.Argument(help="id of the event to retract."),
+    day: int | None = typer.Option(
+        None, "--day", help="in-world day for the retraction (default: the target session's current day)."
+    ),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """retract an event; the log is never edited, only appended to."""
+    try:
+        world_root = _resolve_root(root)
+        event = retract_event(world_root, event_id, day=day)
+    except (LifecycleError, EventLogError, SeqOverflowError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={
+            "id": event.id,
+            "retracts": event.data.retracts[0],
+            "session": event.session,
+            "day": event.day,
+        },
+        message=f"retracted {event_id} in session {event.session}",
     )
 
 

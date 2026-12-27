@@ -27,10 +27,11 @@ from snorri.core.events import (
     end_session,
     event_log_path,
     read_events,
+    retract_event,
     start_session,
 )
 from snorri.core.repo import init_repository
-from snorri.core.schemas.events import EventValidationError
+from snorri.core.schemas.events import EventType, EventValidationError
 from snorri.core.schemas.seq import SeqOverflowError, make_seq
 from snorri.core.ulid import new_ulid
 from snorri.core.validate import check_world
@@ -293,3 +294,66 @@ def test_cli_session_end_without_an_active_session_exits_one(root: Path) -> None
     assert result.exit_code == 1
     payload = json.loads(result.stdout)
     assert payload["ok"] is False
+
+
+# -- undo (s2.4) --------------------------------------------------------------
+
+
+def test_undo_appends_a_retraction_to_the_targets_session(root: Path) -> None:
+    start_session(root)
+    note = append_event(root, event_type="note", note="oops")
+    end_session(root)
+    start_session(root)  # a newer session is now active
+    retraction = retract_event(root, note.id)
+    assert retraction.type is EventType.RETRACTED
+    assert retraction.data.retracts == [note.id]  # type: ignore[union-attr]
+    assert retraction.session == 1
+    events = read_events(root, 1)
+    assert events[-1].id == retraction.id
+    assert [event.type.value for event in read_events(root, 2)] == ["session_started"]
+
+
+def test_undo_dates_with_the_targets_current_day_by_default(root: Path) -> None:
+    start_session(root, day=1)
+    note = append_event(root, event_type="note", note="x")
+    append_event(root, event_type="note", note="y", day=4)
+    default_day = retract_event(root, note.id)
+    assert default_day.day == 4  # the session's current day is its latest event's day
+    other = append_event(root, event_type="note", note="z", day=4)
+    explicit = retract_event(root, other.id, day=9)
+    assert explicit.day == 9
+
+
+def test_undo_unknown_id_is_an_error(root: Path) -> None:
+    start_session(root)
+    with pytest.raises(EventLogError, match="no event"):
+        retract_event(root, new_ulid())
+
+
+def test_undo_refuses_to_retract_a_retraction(root: Path) -> None:
+    start_session(root)
+    note = append_event(root, event_type="note", note="x")
+    first = retract_event(root, note.id)
+    with pytest.raises(EventLogError, match="cannot itself be retracted"):
+        retract_event(root, first.id)
+
+
+def test_undo_refuses_an_already_retracted_event(root: Path) -> None:
+    start_session(root)
+    note = append_event(root, event_type="note", note="x")
+    retract_event(root, note.id)
+    with pytest.raises(EventLogError, match="already retracted"):
+        retract_event(root, note.id)
+
+
+def test_cli_undo(root: Path) -> None:
+    runner.invoke(app, ["session", "start", "--root", str(root)])
+    note = append_event(root, event_type="note", note="oops")
+    result = runner.invoke(app, ["undo", note.id, "--root", str(root), "--json"])
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is True
+    assert payload["data"]["retracts"] == note.id
+    result = runner.invoke(app, ["undo", new_ulid(), "--root", str(root), "--json"])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout)["ok"] is False

@@ -68,6 +68,7 @@ snorri retire <id> [--root PATH] [--json]                             # status: 
 snorri link <id> --relation R --target T [--root PATH] [--json]       # link entities (s1.3)
 snorri session start [--day N] [--root PATH] [--json]                 # open a session (s2.1)
 snorri session end [--root PATH] [--json]                             # close it (s2.1)
+snorri undo <event-id> [--day N] [--root PATH] [--json]               # retract an event (s2.4)
 ```
 
 state replay lives in `core/replay.py` (pure: canon + events in, `WorldState`
