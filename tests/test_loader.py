@@ -39,11 +39,13 @@ def test_load_world_reads_entities_config_and_style(tmp_path: Path) -> None:
     assert issues == []
     entity = world.entities["npc.bram-aleson"]
     assert isinstance(entity, Npc)
-    assert entity.attitude is not None and entity.attitude.value == "wary"
+    assert entity.attitude is not None
+    assert entity.attitude.value == "wary"
     assert world.sources["npc.bram-aleson"].name == "bram-aleson.md"
     assert world.bodies["npc.bram-aleson"].startswith("rolls barrels")
     assert "name" in world.config["world"]
-    assert world.style is not None and "style guide" in world.style
+    assert world.style is not None
+    assert "style guide" in world.style
     assert world.session_dirs == []
 
 
@@ -63,7 +65,8 @@ def test_loader_reports_schema_errors(tmp_path: Path) -> None:
     _write(root, "world/npcs/bad.md", NPC_FILE.replace("attitude: wary", "attitude: furious"))
     _, issues = load_world(root)
     assert [issue.rule for issue in issues] == ["schema"]
-    assert issues[0].path is not None and str(issues[0].path).endswith("bad.md")
+    assert issues[0].path is not None
+    assert str(issues[0].path).endswith("bad.md")
 
 
 def test_loader_rejects_draft_status_in_world(tmp_path: Path) -> None:

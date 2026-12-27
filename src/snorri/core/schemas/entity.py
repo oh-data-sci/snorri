@@ -35,11 +35,15 @@ type KnownById = Annotated[str, Field(pattern=rf"^(?:npc|pc)\.{SLUG}$")]
 
 
 class EntityStatus(StrEnum):
+    """lifecycle state of a world file; a draft never lives in world/."""
+
     CANON = "canon"
     RETIRED = "retired"
 
 
 class Attitude(StrEnum):
+    """how an npc feels about the party (prd "state rules")."""
+
     HOSTILE = "hostile"
     WARY = "wary"
     NEUTRAL = "neutral"
@@ -72,6 +76,8 @@ class Link(BaseModel):
 
 
 class EntityBase(BaseModel):
+    """fields shared by all entity types."""
+
     model_config = ConfigDict(extra="forbid")
 
     id: AnyEntityId
@@ -84,6 +90,8 @@ class EntityBase(BaseModel):
 
 
 class Location(EntityBase):
+    """a place; may nest under a parent location."""
+
     id: LocationId
     type: Literal["location"]
     parent: LocationId | None = None
@@ -91,6 +99,8 @@ class Location(EntityBase):
 
 
 class Npc(EntityBase):
+    """a non-player character with a baseline attitude and personality."""
+
     id: NpcId
     type: Literal["npc"]
     location: LocationId | None = None
@@ -104,22 +114,30 @@ class Npc(EntityBase):
 
 
 class Pc(EntityBase):
+    """a player character, played by a person at the table."""
+
     id: PcId
     type: Literal["pc"]
     player: str = Field(min_length=1)
 
 
 class Culture(EntityBase):
+    """a people and their customs."""
+
     id: CultureId
     type: Literal["culture"]
 
 
 class Faction(EntityBase):
+    """an organised group with goals."""
+
     id: FactionId
     type: Literal["faction"]
 
 
 class Item(EntityBase):
+    """a thing; a unique item has exactly one holder."""
+
     id: ItemId
     type: Literal["item"]
     unique: bool = True
@@ -127,12 +145,16 @@ class Item(EntityBase):
 
 
 class History(EntityBase):
+    """a dated past event."""
+
     id: HistoryId
     type: Literal["history"]
     when: str | None = None
 
 
 class SituationActor(BaseModel):
+    """who works on a situation and what they want."""
+
     model_config = ConfigDict(extra="forbid")
 
     actor: NpcId | FactionId
@@ -140,6 +162,8 @@ class SituationActor(BaseModel):
 
 
 class Clue(BaseModel):
+    """evidence for one conclusion, found at one location."""
+
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1)
@@ -148,6 +172,8 @@ class Clue(BaseModel):
 
 
 class Situation(EntityBase):
+    """a problem in play: conclusions, actors, clues and a clock."""
+
     id: SituationId
     type: Literal["situation"]
     scale: Literal["main", "side"]

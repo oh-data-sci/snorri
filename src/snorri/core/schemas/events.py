@@ -29,6 +29,8 @@ type AnyTargetId = Annotated[
 
 
 class EventType(StrEnum):
+    """the sixteen event types (prd "event schemas")."""
+
     SESSION_STARTED = "session_started"
     SESSION_ENDED = "session_ended"
     VISITED = "visited"
@@ -60,39 +62,57 @@ class NoData(_Strict):
 
 
 class MetData(_Strict):
+    """data for met: an optional summary."""
+
     summary: str | None = None
 
 
 class InteractionData(_Strict):
+    """data for interaction: a required summary."""
+
     summary: str = Field(min_length=1)
 
 
 class AttitudeChangedData(_Strict):
+    """data for attitude_changed: the new attitude, optionally per pc."""
+
     to: Attitude
     pcs: list[PcId] = Field(default_factory=list)
 
 
 class GaveData(_Strict):
+    """data for gave: who received the item."""
+
     to: PcId | NpcId
 
 
 class DroppedData(_Strict):
+    """data for dropped: where, if known."""
+
     at: LocationId | None = None
 
 
 class NpcMovedData(_Strict):
+    """data for npc_moved: the destination."""
+
     to: LocationId
 
 
 class StateChangedData(_Strict):
+    """data for state_changed: what changed."""
+
     change: str = Field(min_length=1)
 
 
 class ClockAdvancedData(_Strict):
+    """data for clock_advanced: the new clock position, 1-based."""
+
     position: int = Field(ge=1)
 
 
 class SituationStatusData(_Strict):
+    """data for situation_status: open, resolved or abandoned."""
+
     status: Literal["open", "resolved", "abandoned"]
     resolution: str | None = None
 
@@ -104,6 +124,8 @@ class SituationStatusData(_Strict):
 
 
 class RetractedData(_Strict):
+    """data for retracted: the single event being retracted."""
+
     retracts: list[EventId] = Field(min_length=1, max_length=1)
 
 

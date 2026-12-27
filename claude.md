@@ -71,7 +71,7 @@ planned command surface: prd "command line" is authoritative.
 ## development
 
 - python 3.12+, uv, pytest, ruff, pyright (strict).
-- `uv sync` then `uv run pytest`, `uv run ruff check .`, `uv run pyright`.
+- `uv sync` then `uv run pytest`, `uv run ruff check .`, `uv run pyright`, `uv run lint-imports`.
 - tests for schemas and state replay come **before** the code.
 - build one milestone at a time; stop for review after each (prd build plan).
 

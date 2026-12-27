@@ -16,7 +16,7 @@ from snorri.core.load import Issue, LoadedWorld, load_world
 from snorri.core.schemas.entity import EntityBase, Item, Location, Npc, Situation
 
 
-def _id_references(entity: EntityBase) -> Iterator[tuple[str, str]]:
+def _id_references(entity: EntityBase) -> Iterator[tuple[str, str]]:  # noqa: PLR0912  # a linear per-type dispatcher
     """every (field, id) the entity points at; existence is checked by the caller."""
     if isinstance(entity, Location):
         if entity.parent is not None:

@@ -22,7 +22,7 @@ runner = CliRunner()
 VILLAGE = Path(__file__).resolve().parents[1] / "examples" / "village"
 
 
-@pytest.fixture()
+@pytest.fixture
 def village_copy(tmp_path: Path) -> Path:
     copy = tmp_path / "village"
     shutil.copytree(VILLAGE, copy)

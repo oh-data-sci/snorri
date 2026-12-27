@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,6 @@ def test_init_appends_to_existing_gitignore(tmp_path: Path) -> None:
 def test_cli_init_json(tmp_path: Path) -> None:
     result = runner.invoke(app, ["init", str(tmp_path / "w"), "--json"])
     assert result.exit_code == 0
-    import json
 
     payload = json.loads(result.stdout)
     assert payload["ok"] is True
@@ -71,7 +71,6 @@ def test_cli_init_existing_world_exits_1(tmp_path: Path) -> None:
     init_repository(tmp_path)
     result = runner.invoke(app, ["init", str(tmp_path), "--json"])
     assert result.exit_code == 1
-    import json
 
     payload = json.loads(result.stdout)
     assert payload["ok"] is False

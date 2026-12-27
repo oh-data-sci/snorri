@@ -28,7 +28,7 @@ WORLD_TYPE_DIRS: tuple[str, ...] = (
     "items",
     "history",
     "situations",
-)  # noqa: E501
+)
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,8 @@ class Issue:
 
 @dataclass
 class LoadedWorld:
+    """everything the loader found: entities, sources, prose, extras and config."""
+
     root: Path
     entities: dict[str, EntityBase]
     sources: dict[str, Path]
@@ -117,7 +119,7 @@ def load_world(root: Path) -> tuple[LoadedWorld, list[Issue]]:
             if not isinstance(type_name, str) or entity_model_for(type_name) is None:
                 issues.append(
                     Issue("unknown_type", relative, entity_id, f"unknown entity type: {type_name!r}")
-                )  # noqa: E501
+                )
                 continue
             try:
                 entity, extras = parse_entity_frontmatter(front)

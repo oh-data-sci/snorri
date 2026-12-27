@@ -56,7 +56,7 @@ def test_round_trip_preserves_unknown_frontmatter_fields() -> None:
     front, body = parse_frontmatter(text)
     _, extras = parse_entity_frontmatter(front)
     assert extras == {"handwritten_note": "talk to gm"}
-    rebuilt = dumps_document({**{k: v for k, v in front.items()}, **extras}, body)
+    rebuilt = dumps_document({**dict(front.items()), **extras}, body)
     front2, _ = parse_frontmatter(rebuilt)
     assert front2["handwritten_note"] == "talk to gm"
 

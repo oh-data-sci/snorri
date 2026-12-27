@@ -5,6 +5,8 @@ written before the implementation, per the prd build instructions.
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
 
 import pytest
@@ -38,6 +40,7 @@ from snorri.core.schemas.seq import (
     MAX_EVENTS_PER_DAY,
     MAX_SESSION,
     SeqOverflowError,
+    SeqVersionError,
     make_seq,
     next_event_seq,
     seq_parts,
@@ -266,8 +269,6 @@ def test_ulid_shape_and_order() -> None:
     assert len(first) == 26
     assert is_ulid(first)
     assert not is_ulid("not-a-ulid")
-    import re
-
     assert re.match(ULID_PATTERN, first)
     # many are unique and lexicographically non-decreasing within a process
     many = [new_ulid() for _ in range(500)]
@@ -417,8 +418,6 @@ def test_event_seq_must_be_consistent_with_session_and_day() -> None:
 
 
 def test_damaged_line_reports_position() -> None:
-    import json
-
     first = json.dumps(_line(type="note", target=None, data={}))
     with pytest.raises(EventValidationError, match="line 2"):
         validate_event_lines(f"{first}\nnot json at all\n")
@@ -443,17 +442,17 @@ def test_make_seq_layout() -> None:
 
 
 def test_seq_bounds() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="session must be"):
         make_seq(0, 1, 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="session must be"):
         make_seq(MAX_SESSION + 1, 1, 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="day must be"):
         make_seq(1, 0, 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="day must be"):
         make_seq(1, MAX_DAY + 1, 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="event number must be"):
         make_seq(1, 1, 0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="event number must be"):
         make_seq(1, 1, MAX_EVENTS_PER_DAY + 1)
 
 
@@ -471,7 +470,5 @@ def test_next_event_seq_overflow_is_hard_error() -> None:
 
 
 def test_unknown_version_prefix_is_a_version_error() -> None:
-    from snorri.core.schemas.seq import SeqVersionError
-
     with pytest.raises(SeqVersionError):
         seq_parts(2001001001)

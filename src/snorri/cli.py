@@ -22,7 +22,7 @@ from snorri.core.validate import check_world
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
 
-_ROOT_HELP = "path to the world repository (default: discovered from the working directory)."  # noqa: E501
+_ROOT_HELP = "path to the world repository (default: discovered from the working directory)."
 
 
 @app.callback()
@@ -32,7 +32,7 @@ def _root() -> None:
 
 def _emit(
     *, json_out: bool, ok: bool, data: object = None, message: str = "", code: str = "user_error"
-) -> None:  # noqa: E501
+) -> None:
     if json_out:
         payload: dict[str, object] = {"ok": ok}
         if ok:
@@ -70,7 +70,7 @@ def _parse_sets(pairs: list[str]) -> dict[str, Any]:
 
 @app.command()
 def init(
-    path: Path = typer.Argument(Path("."), help="directory to initialise; created if missing."),  # noqa: B008
+    path: Path = typer.Argument(Path.cwd(), help="directory to initialise; created if missing."),  # noqa: B008
     force: bool = typer.Option(False, "--force", help="allow a non-empty directory."),
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
@@ -198,9 +198,7 @@ def check(
 
 @app.command()
 def index(
-    rebuild: bool = typer.Option(  # noqa: B008
-        False, "--rebuild", help="force a full rebuild of the index."
-    ),
+    rebuild: bool = typer.Option(False, "--rebuild", help="force a full rebuild of the index."),
     root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
     json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
 ) -> None:
@@ -229,6 +227,7 @@ def index(
 
 
 def main() -> None:
+    """console-script entry point."""
     app()
 
 

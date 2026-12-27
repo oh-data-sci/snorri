@@ -42,6 +42,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5 (
 
 @dataclass(frozen=True)
 class SearchHit:
+    """one ranked search result."""
+
     score: float
     id: str
     name: str

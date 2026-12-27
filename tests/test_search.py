@@ -7,6 +7,7 @@ post-filter must find these. the set is the milestone-1 gate for search.
 from __future__ import annotations
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from snorri.core.search import SearchIndex
 VILLAGE = Path(__file__).resolve().parents[1] / "examples" / "village"
 
 
-@pytest.fixture()
+@pytest.fixture
 def village(tmp_path: Path) -> Path:
     # work on a copy: the index must never write into the fixture itself.
     copy = tmp_path / "village"
@@ -25,13 +26,13 @@ def village(tmp_path: Path) -> Path:
     return copy
 
 
-@pytest.fixture()
-def index(village: Path) -> SearchIndex:
+@pytest.fixture
+def index(village: Path) -> Iterator[SearchIndex]:
     world, issues = load_world(village)
     assert issues == []
-    search_index = SearchIndex.open(village)
-    search_index.rebuild(world)
-    return search_index
+    with SearchIndex.open(village) as search_index:
+        search_index.rebuild(world)
+        yield search_index
 
 
 # (query, expected entity id) — the golden set.

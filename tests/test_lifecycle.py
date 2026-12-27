@@ -6,6 +6,7 @@ they write `world/` directly and preserve the prose body.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from snorri.core.repo import init_repository
 runner = CliRunner()
 
 
-@pytest.fixture()
+@pytest.fixture
 def root(tmp_path: Path) -> Path:
     return init_repository(tmp_path / "w")
 
@@ -63,7 +64,8 @@ def test_edit_preserves_body_and_updates_fields(root: Path) -> None:
     assert issues == []
     entity = world.entities["npc.bram-aleson"]
     assert entity is not None
-    assert entity.attitude is not None and entity.attitude.value == "friendly"  # type: ignore[attr-defined]
+    assert entity.attitude is not None  # type: ignore[attr-defined]
+    assert entity.attitude.value == "friendly"  # type: ignore[attr-defined]
     assert world.bodies["npc.bram-aleson"] == "rolls barrels every morning.\n"
 
 
@@ -111,8 +113,6 @@ def test_link_refuses_missing_target(root: Path) -> None:
 
 
 def test_cli_create_edit_retire_link(root: Path) -> None:
-    import json
-
     root_arg = ["--root", str(root)]
     result = runner.invoke(
         app,
@@ -123,7 +123,7 @@ def test_cli_create_edit_retire_link(root: Path) -> None:
 
     result = runner.invoke(
         app, ["edit", "npc.bram-aleson", "--set", "attitude=friendly", *root_arg, "--json"]
-    )  # noqa: E501
+    )
     assert result.exit_code == 0, result.stdout
 
     result = runner.invoke(app, ["create", "location", "--name", "tarred barrel", *root_arg, "--json"])
@@ -155,8 +155,6 @@ def test_cli_create_edit_retire_link(root: Path) -> None:
 
 
 def test_cli_create_unknown_type_exits_1(root: Path) -> None:
-    import json
-
     result = runner.invoke(app, ["create", "wizard", "--name", "x", "--root", str(root), "--json"])
     assert result.exit_code == 1
     assert json.loads(result.stdout)["ok"] is False

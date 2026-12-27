@@ -4,7 +4,7 @@ Snorri is a terminal-based lore keeper for tabletop role-playing games. A human 
 
 ## Source of truth
 
-`docs/design.md` holds the requirements, data model and build plan. Read it before starting a milestone. If it is silent, contradicts itself or contradicts this file, ask. Do not guess.
+`prd/snorri_design_doc.md` holds the requirements, data model and build plan. Read it before starting a milestone. If it is silent, contradicts itself or contradicts this file, ask. Do not guess.
 
 ## Current milestone
 
@@ -36,6 +36,7 @@ uv run pytest
 uv run ruff check .
 uv run ruff format .
 uv run pyright
+uv run lint-imports
 uv run snorri check
 ```
 
