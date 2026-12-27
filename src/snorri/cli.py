@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import typer
+import yaml
 
+from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, link_entity, retire_entity
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
+
+_ROOT_HELP = "path to the world repository (default: discovered from the working directory)."  # noqa: E501
 
 
 @app.callback()
@@ -22,18 +27,39 @@ def _root() -> None:
     """snorri — the lore keeper for tabletop role-playing game masters."""
 
 
-def _emit(*, json_out: bool, ok: bool, data: object = None, message: str = "") -> None:
+def _emit(
+    *, json_out: bool, ok: bool, data: object = None, message: str = "", code: str = "user_error"
+) -> None:  # noqa: E501
     if json_out:
         payload: dict[str, object] = {"ok": ok}
         if ok:
             payload["data"] = data
         else:
-            payload["error"] = {"code": "user_error", "message": message}
+            payload["error"] = {"code": code, "message": message}
         typer.echo(json.dumps(payload))
     elif not ok:
         typer.echo(f"error: {message}", err=True)
     elif message:
         typer.echo(message)
+
+
+def _resolve_root(root: Path | None) -> Path:
+    if root is not None:
+        return root.resolve()
+    for candidate in (Path.cwd(), *Path.cwd().parents):
+        if (candidate / "snorri.toml").exists():
+            return candidate
+    raise LifecycleError("not a snorri world (no snorri.toml found); pass --root")
+
+
+def _parse_sets(pairs: list[str]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    for pair in pairs:
+        key, separator, value = pair.partition("=")
+        if not separator or not key:
+            raise LifecycleError(f"--set expects key=value, got {pair!r}")
+        fields[key] = yaml.safe_load(value)
+    return fields
 
 
 @app.command()
@@ -49,6 +75,85 @@ def init(
         _emit(json_out=json_out, ok=False, message=str(exc))
         raise typer.Exit(code=1) from exc
     _emit(json_out=json_out, ok=True, data={"root": str(root)}, message=f"world initialised at {root}")
+
+
+@app.command()
+def create(
+    type_name: str = typer.Argument(
+        help="entity type: location, npc, pc, culture, faction, item, history, situation."
+    ),
+    name: str = typer.Option(..., "--name", help="entity name; the id slug is derived from it."),
+    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """create a canon entity by hand (a gm edit, not an event)."""
+    try:
+        fields = _parse_sets(set_field)
+        world_root = _resolve_root(root)
+        path = create_entity(world_root, type_name, name, **fields)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    relative = path.relative_to(world_root)
+    _emit(json_out=json_out, ok=True, data={"path": str(relative)}, message=f"created {relative}")
+
+
+@app.command()
+def edit(
+    entity_id: str = typer.Argument(help="entity id, e.g. npc.bram-aleson."),
+    set_field: list[str] = typer.Option([], "--set", help="frontmatter field as key=value (yaml scalar)."),  # noqa: B008
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """edit an entity's frontmatter; the prose body is preserved."""
+    try:
+        fields = _parse_sets(set_field)
+        world_root = _resolve_root(root)
+        entity = edit_entity(world_root, entity_id, fields)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(json_out=json_out, ok=True, data={"id": entity.id}, message=f"edited {entity.id}")
+
+
+@app.command()
+def retire(
+    entity_id: str = typer.Argument(help="entity id to retire."),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """retire an entity (status: retired); it stays in the file."""
+    try:
+        world_root = _resolve_root(root)
+        entity = retire_entity(world_root, entity_id)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(json_out=json_out, ok=True, data={"id": entity.id}, message=f"retired {entity.id}")
+
+
+@app.command()
+def link(
+    entity_id: str = typer.Argument(help="entity id the link starts from."),
+    relation: str = typer.Option(..., "--relation", help="name of the relation, e.g. works_at."),
+    target: str = typer.Option(..., "--target", help="entity id the link points at; must exist."),
+    root: Path | None = typer.Option(None, "--root", help=_ROOT_HELP),  # noqa: B008
+    json_out: bool = typer.Option(False, "--json", help="machine-readable output."),
+) -> None:
+    """link one entity to another."""
+    try:
+        world_root = _resolve_root(root)
+        entity = link_entity(world_root, entity_id, relation, target)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={"id": entity.id, "relation": relation, "target": target},
+        message=f"linked {entity.id} --{relation}--> {target}",
+    )
 
 
 def main() -> None:
