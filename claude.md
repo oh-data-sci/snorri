@@ -54,8 +54,17 @@ drafts/<proposal-id>/        # proposals + manifest.yaml; .accepted/ .rejected/
 ## commands so far
 
 ```
-snorri init [PATH] [--force] [--json]   # create a world repository (s1.7)
+snorri init [PATH] [--force] [--json]        # create a world repository (s1.7)
+snorri check [--root PATH] [--json]          # validate the world (s1.4)
+snorri index [--rebuild] [--root PATH] [--json]  # refresh .snorri/index.db (s1.5)
+snorri create <type> --name NAME [--set k=v] [--root PATH] [--json]  # new canon entity (s1.3)
+snorri edit <id> [--set k=v] [--root PATH] [--json]                   # edit frontmatter (s1.3)
+snorri retire <id> [--root PATH] [--json]                             # status: retired (s1.3)
+snorri link <id> --relation R --target T [--root PATH] [--json]       # link entities (s1.3)
 ```
+
+`--root` defaults to the nearest directory containing `snorri.toml` (searched
+upward from cwd). exit codes: 0 ok, 1 user error, 2 ambiguity, 3 validation.
 
 planned command surface: prd "command line" is authoritative.
 
@@ -68,5 +77,11 @@ planned command surface: prd "command line" is authoritative.
 
 ## current state
 
-milestone 1 (core foundations). done: s1.1 scaffold, s1.7 `snorri init`.
-next: s1.2 schemas (tests first), then s1.3/s1.4/s1.5, s1.6 village fixture.
+milestone 1 (core foundations): **complete, awaiting review** (2026-12-27).
+done: s1.1 scaffold · s1.2 schemas (tests first) · s1.3 loader + lifecycle ·
+s1.4 `snorri check` · s1.5 trigram fts5 search + golden typo set ·
+s1.6 sample village (`examples/village/`) + acceptance · s1.7 `snorri init`.
+146 tests; ruff + pyright strict clean.
+
+next (milestone 2, after review): events, state replay, lookup and logging
+commands — a scripted mock session must replay to the expected state.

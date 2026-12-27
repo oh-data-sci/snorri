@@ -5,16 +5,16 @@
 
 ## current focus
 
-- **milestone:** 1 — core foundations (epic e1)
-- **sprint goal:** `snorri check` passes on the sample village and catches every seeded error.
-- **next review gate:** after e1 completes, stop for gm/architect review before e2.
+- **milestone:** 1 — core foundations (epic e1): ✅ **complete 2026-12-27**, awaiting review.
+- **sprint goal:** `snorri check` passes on the sample village and catches every seeded error. **met** — see `tests/test_village.py` (19 acceptance tests) and `tests/test_search.py` (26 golden typo queries).
+- **next review gate:** after e1 completes, stop for gm/architect review before e2. **this is that gate.**
 - **✅ architecture review (2026-12-27):** `reviews/architecture.md` — 3 blockers resolved by gm the same day (b1 event data schemas drafted, b2 seq rules decided, b3 draft semantics decided); resolutions folded into prd + architecture rev 2. sprint 1 unblocked; s1.1 started.
 
 ## milestone dashboard
 
 | milestone | epic | status | done when |
 | --- | --- | --- | --- |
-| 1 core | e1 | 🟡 in progress (planned) | `snorri check` passes on village, catches seeded errors |
+| 1 core | e1 | 🟣 done — awaiting review | `snorri check` passes on village, catches seeded errors ✅ |
 | 2 play | e2 | ⚪ not started | mock session replays to expected state |
 | 3 generation | e3 | ⚪ not started | twenty npcs validate, gm judges distinct |
 | 4 review | e4 | ⚪ not started | mock session produces acceptable proposals |
@@ -26,12 +26,12 @@
 | story | title | priority | status | notes |
 | --- | --- | --- | --- | --- |
 | s1.1 | project scaffold and working agreements | m | ✅ done | uv project, ruff/pyright-strict/pytest wired; `claude.md` written |
-| s1.2 | entity and event schemas (tests first) | m | ⚪ ready | unblocked 2026-12-27 (b1, b3 decided); tests before code |
-| s1.3 | repository loader and entity lifecycle | m | ⚪ ready | after s1.2; includes r2 (edit/retire/link cli) |
-| s1.4 | validator `snorri check` | m | ⚪ ready | after s1.2 |
-| s1.5 | search index (trigram fts5) | m | ⚪ ready | can parallel s1.3/s1.4; golden typo tests |
-| s1.6 | sample village fixture + acceptance | m | ⚪ ready | needs s1.3 + s1.4 |
-| s1.7 | `snorri init` | m | ✅ done | creates full skeleton per arch §4.3; 7 tests, ruff+pyright clean; acceptance "`init && check` passes" completes with s1.4 |
+| s1.2 | entity and event schemas (tests first) | m | ✅ done | 8 entity types + 16 event types, seq assignment, ulid, frontmatter round-trip; tests first (commit `1613f4c`) |
+| s1.3 | repository loader and entity lifecycle | m | ✅ done | `load_world` collects issues; create/edit/retire/link cli; ids immutable (commit `ab83412`) |
+| s1.4 | validator `snorri check` | m | ✅ done | all w2 rules in code; exit 0/1/3; json envelope (commit `a3572c8`) |
+| s1.5 | search index (trigram fts5) | m | ✅ done | fts5 trigram + edit-distance post-filter; incremental sync; `snorri index --rebuild`; 26 golden typo queries (commit `981bd7a`) |
+| s1.6 | sample village fixture + acceptance | m | ✅ done | `examples/village/` (13 entities); acceptance tests in `tests/test_village.py` |
+| s1.7 | `snorri init` | m | ✅ done | creates full skeleton per arch §4.3; acceptance "`init && check` passes" verified in `tests/test_village.py::test_init_then_check_passes` |
 
 status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ blocked
 
@@ -49,3 +49,10 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **b3:** drafts live only under `drafts/` until accept; `world/` holds `canon|retired` only; `draft` status there is a check error; lookup/replay/generation never surface drafts. pinned in prd "draft semantics".
   - **m9 (designed):** situation `conclusions` become an enumerated slug list; clues may only reference those slugs; slug regex pinned; check enforces. prd "field schemas".
   - m1–m11, mi1–mi8, n2 resolutions folded into architecture revision 2; r1 became story s1.7, r2 folded into s1.3.
+- 2026-12-27 (milestone 1 build): sensible defaults taken where the prd is silent —
+  - **pcs live in `world/npcs/` as `type: pc`.** the repository layout has no `pcs/` directory, and the prd says pcs "also live in world/ as entities". loader dispatches on frontmatter `type`, so any location under `world/` works.
+  - **`party/` roster format deferred to milestone 2.** the prd does not specify it; the loader only ensures the directory exists. play commands (m2) will pin it.
+  - **`snorri check` reports `reused_name` among canon entities only.** a retired entity frees its name for reuse (a rename should not collide with its own history).
+  - **search recall:** fts5 trigram accelerates substring queries; tokens under three characters or with no substring match fall back to a full scan, so transpositions and missing letters are found. known limitation: when *every* token has an fts substring match, the scan is skipped and a pure edit-distance match elsewhere is missed — acceptable at milestone-1 scale, revisit with the m2 benchmark.
+  - **`AGENTS.md` references `docs/design.md` as source of truth; this repo's source of truth is `_bmad-output/prd.md`** (the BMAD contract). flagged for the maintainer; no code impact.
+  - dependencies added: `pydantic`, `pyyaml` (both in the approved stack; ulid implemented in-repo to avoid a fourth dependency).
