@@ -1,0 +1,14 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+
+# tooling
+.pytest_cache/
+.ruff_cache/
+
+# snorri disposable state
+.snorri/
