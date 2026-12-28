@@ -4,7 +4,7 @@ Snorri is a local, terminal-based lore keeper for tabletop RPG game masters. The
 
 ## Requirements and scope
 
-`prd/snorri_design_doc.md` is the source of truth for requirements, schemas, behavior, and the build plan. Read the relevant sections before work. If it is silent, contradictory, or conflicts with this file, ask rather than guess. `docs/command-dialect.md` explains the current logging CLI with examples.
+`prd/snorri_design_doc.md` is the source of truth for requirements, schemas, behavior, and the build plan. Read the relevant sections before work. If it is silent, contradictory, or conflicts with this file, ask rather than guess. `docs/command-dialect.md` explains the current logging CLI with examples; `docs/generation.md` explains generation, drafts and model configuration.
 
 Do not add rules, stats, dice, media, maps, graphics, a web app, multi-user editing, cloud hosting, or a server other than the planned milestone 6 MCP server.
 
@@ -42,8 +42,9 @@ The shipped CLI includes:
 - Repository and canon editing: `init`, `create`, `edit`, `retire`, `link`, `check`, `index`.
 - Play: `session start|end`, `update <aspect>`, and `undo <event-id>`.
 - Lookup: `find` and `show`.
+- Generation: `new npc|location|culture|faction|item|history|quest` (model-backed, proposal-only), `drafts list|diff|accept|reject`, and `improvise` (offline). Guide: `docs/generation.md`.
 
-The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. Generation, proposal review, TUI, and MCP are not implemented yet; do not add them before their milestones.
+The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. Proposal review, TUI, and MCP are not implemented yet; do not add them before their milestones.
 
 CLI contract: commands accept `--json`; exit codes are 0 for success, 1 for user error, 2 for ambiguity, and 3 for validation/world error. JSON success is `{"ok": true, "data": ...}`; errors use `{"ok": false, "error": {"code": ..., "message": ..., "candidates": [...]}}` when candidates apply.
 

@@ -5,7 +5,7 @@
 
 ## current focus
 
-- **milestone:** 3 — generation and drafts (epic e3): 🔵 **in progress** (s3.1–s3.3 done; s3.4–s3.7 next).
+- **milestone:** 3 — generation and drafts (epic e3): 🔵 **in progress** (s3.1–s3.7 implemented; s3.3 manual gate — twenty real-model npcs — pending).
 - **sprint goal:** twenty npcs validate and the gm judges them distinct.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
@@ -54,10 +54,10 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | s3.1 | model access layer | m | ✅ done | `model_access/`: provider-neutral `ModelClient` protocol, pydantic-ai client (telemetry per call, `ModelCallError` wrapping), `FakeClient` offline double; `[model]` config incl. optional `base_url` (commit `9e22c0e`) |
 | s3.2 | generation pipeline | m | ✅ done | `core/drafts.py` (proposal storage, manifest with sha256 of replaced files, atomic accept, drift abort) + `core/tables.py` + `services/generation.py` six-step pipeline with ≤2 validation retries and a review pass; promote-on-log in `snorri update` (commits `1be51d0`, `607d899`) |
 | s3.3 | npc generation | m | 🟣 review | `snorri new npc --at LOC --count N`; twenty fake-model npcs validate and accept in `tests/test_generation.py`; **manual gate pending:** twenty real-model npcs + gm distinctness judgement (needs the local endpoint's api key) |
-| s3.4 | place/culture/item/history generation | m | ⚪ ready | extend the pipeline's kind registry |
-| s3.5 | situation generation | m | ⚪ ready | `snorri new quest --near LOC --side` |
-| s3.6 | drafts workflow commands | m | ⚪ ready | `snorri drafts list \| diff \| accept \| reject` (core logic already shipped in s3.2) |
-| s3.7 | offline improvisation | s | ⚪ ready | `snorri improvise --at LOC`, no model call |
+| s3.4 | place/culture/item/history generation | m | ✅ done | kind registry grows location (anchor defaults parent + culture), culture, faction, item (never a holder, invariant 6) and history (free-text `when`); `snorri new location --near`, `new culture|faction|item|history --at`, each `--count` (commit `e1f60ba`) |
+| s3.5 | situation generation | m | ✅ done | `snorri new quest --near LOC [--side]`; situation schema (conclusions, actors, clues, clock, optional resolutions); scale required; entity rules run in the validation step (commit `96d4c50`) |
+| s3.6 | drafts workflow commands | m | ✅ done | `snorri drafts list \| diff \| accept \| reject` over the s3.2 core; diff marks stale targets; accept verify-then-write-all, drift aborts naming the file; archives under `drafts/.accepted/` / `.rejected/` (commit `4bb355b`) |
+| s3.7 | offline improvisation | s | ✅ done | `snorri improvise [--at LOC] [--seed N]`: name from name sections, ≤3 traits from the rest, prints only; tables: a bullet line is one item whole (comma fix); village gains `world/tables/traits.md` (commit `4954016`) |
 
 ## blockers
 
@@ -97,7 +97,8 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **update dialect shipped (s2.2):** `core/resolve.py` (loose references: id, name, alias, slug, prefix; ambiguity → exit 2 with candidates; unknown names hint at pending drafts) + `services/play.py` (custody forms, party-actor default, unique-item and clock-direction guards) + 11 `snorri update` subcommands. ruff per-file ignores for `cli.py` (PLR0913/PLR0917/B008 — typer signatures are the dialect).
   - **lookup shipped (s2.5):** `snorri find` over the fts index (retired excluded by default, `--retired` to include, per prd "draft semantics"); `snorri show` pairs the entity with its replayed state slice. `resolve_reference` grew `include_retired`.
   - **acceptance benchmark and the load cache (s2.6):** on a 2,000-entity world, `load_world` cost ~230–260 ms per call (pyyaml parsing dominates; pydantic is ~7 ms for 2,000 entities), so every command blew the prd's 200 ms budget on a cold process. implemented the architecture's prescribed mitigation — an **in-process entity cache** in `core/load.py` behind a stat fingerprint (path, mtime_ns, size; the same staleness key the search index uses). files remain the truth: any change re-reads from disk. measured honestly: **cold load ~260 ms (a fresh `snorri` invocation still pays it), steady-state operations ≤57 ms** (find 57, show 16, update 12–17, undo 0.4). the benchmark test asserts steady state < 200 ms and prints the cold number. **flagged for the maintainer:** a one-shot cli invocation on a 2,000-entity world exceeds 200 ms end-to-end; closing that gap needs a faster frontmatter parser (dependency decision) or accepting the miss.
-  - the milestone-1 search-recall limitation ("revisit with the m2 benchmark") is now measured: the bottleneck is file parsing, not search (search ≤57 ms including a full-world sync).- 2026-12-28 (milestone 3 start, gm decisions):
+  - the milestone-1 search-recall limitation ("revisit with the m2 benchmark") is now measured: the bottleneck is file parsing, not search (search ≤57 ms including a full-world sync).
+- 2026-12-28 (milestone 3 start, gm decisions):
   - **model provider pinned (gm):** local qwen4 via an openai-compatible endpoint (`mlx-community/Qwen4-35B-A3B-oQ6e-mtp` at `http://127.0.0.1:8000/v1`). `[model]` in `snorri.toml` gains an optional `base_url`; **flagged as a config-format change**. pydantic-ai added to deps per the milestone plan.
   - **batch generation (gm):** `snorri new npc` grows `--count N` (1..MAX_COUNT) producing one proposal with N drafts.
   - **s3.7 pulled into this milestone (gm):** `snorri improvise` ships with milestone 3 (offline, no model call).
@@ -108,3 +109,9 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **draft entity facts:** milestone-3 draft schemas exclude `facts`; the gm adds them later via `snorri edit`. documented decision, not a gap.
   - **validate:** `_id_references` renamed public `id_references` for the pipeline's reference check; `test_drafts.py` helper retyped for pyright (commit `fc161f7`).
   - **gates:** pytest 314 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
+- 2026-12-28 (milestone 3 build, s3.4–s3.7):
+  - **kind registry (s3.4):** location drafts default `parent` and `culture` from the anchor (`new location --near X` nests under X); item drafts never carry a holder (invariant 6 — the gm hands items out with `update owner`); history keeps free-text `when`.
+  - **situations (s3.5):** `snorri new quest` requires a scale (`--side` for side); the entity schema's situation rules (unique conclusions, three clues per conclusion at different locations) run inside the pipeline's validation step, so bad drafts retry and exhaust like any other kind. resolutions stay optional; hooks never name a pc.
+  - **drafts workflow (s3.6):** cli-only over the s3.2 core; tests stage proposals with `write_proposal` directly, so the decision workflow is covered without a model.
+  - **improvise (s3.7):** offline by design — name from the table sections matching name/given/first/surname/family, ≤3 traits drawn from the remaining sections, `--seed` for reproducibility, prints only. **table parsing fix:** a bullet line is now one item whole, so prose traits with commas survive ("whispers, then suddenly does not"); inline lists still split on commas. `examples/village` gains `world/tables/traits.md` per the prd layout ("names and traits for offline improvising") — a fixture addition, not a format change.
+  - **gates:** pytest 342 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
