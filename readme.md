@@ -27,6 +27,10 @@ snorri is in milestone 4 (review mode). the tui and the mcp server are
 planned, but are not implemented yet. everything except `snorri new` and the
 recap works without a language model or network access.
 
+new here? the [walkthrough](docs/walkthrough.md) runs a first session end to
+end against the sample village, and [docs/README.md](docs/README.md) maps
+all the guides.
+
 ## requirements
 
 - python 3.12 or newer
@@ -94,8 +98,9 @@ snorri retire npc.bram-aleson
 
 entity ids are derived from type and name, such as `npc.bram-aleson`; ids do
 not change. entity values in lookup and logging commands can generally be
-specified by id, name, alias, or slug. see `snorri create --help` and
-`snorri edit --help` for the exact options.
+specified by id, name, alias, or slug. the [editing guide](docs/editing-the-world.md)
+covers these commands, `check`, `index`, `find` and `show` in depth; see also
+`snorri create --help` and `snorri edit --help` for the exact options.
 
 search and inspect the world:
 
@@ -197,8 +202,10 @@ snorri index --rebuild
 ```
 
 the full repository structure and data rules are in the
-[design document](prd/snorri_design_doc.md). the [sample village](examples/village/)
-shows a small complete world.
+[design document](prd/snorri_design_doc.md); the file format field by field
+is in the [world files guide](docs/world-files.md), and the mechanics of
+events and replay in [how it works](docs/how-it-works.md). the
+[sample village](examples/village/) shows a small complete world.
 
 ## version control
 
