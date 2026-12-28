@@ -8,6 +8,7 @@ contracts: --json envelope {"ok": bool, ...}; exit 0 ok, 1 user error,
 from __future__ import annotations
 
 import json
+import random
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -41,6 +42,7 @@ from snorri.core.validate import check_world
 from snorri.model_access import ModelClient, NotConfiguredError, load_model_config
 from snorri.model_access.provider import PydanticAiClient
 from snorri.services.generation import MAX_COUNT, GenerationError, Request, generate
+from snorri.services.improvise import ImproviseError, improvise_npc
 from snorri.services.lookup import find_entities, show_entity
 from snorri.services.play import Common, PlayError, record_update
 
@@ -976,6 +978,51 @@ def drafts_reject(
         data={"archived": str(archived.relative_to(world_root))},
         message=f"rejected {proposal_id}",
     )
+
+
+@app.command()
+def improvise(
+    at: str = typer.Option("", "--at", help="location the npc fits (loose reference)."),
+    seed: int | None = typer.Option(None, "--seed", help="draw deterministically from this seed."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """improvise a named npc from world/tables: offline, instant, prints only."""
+    try:
+        world_root = _resolve_root(root)
+        rng: random.Random = (
+            random.Random(seed)  # noqa: S311  # seeded for reproducibility, not crypto
+            if seed is not None
+            else random.SystemRandom()
+        )
+        result = improvise_npc(world_root, at=at or None, rng=rng)
+    except AmbiguousReferenceError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc), code="ambiguous_name", candidates=exc.candidates)
+        raise typer.Exit(code=2) from exc
+    except (ImproviseError, UnknownReferenceError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    header = result.name
+    if result.location_name:
+        header += f" — fits {result.location_name}"
+    if json_out:
+        _emit(
+            json_out=True,
+            ok=True,
+            data={
+                "name": result.name,
+                "traits": [{"section": section, "item": item} for section, item in result.traits],
+                "location": (
+                    {"id": result.location_id, "name": result.location_name} if result.location_id else None
+                ),
+            },
+        )
+        return
+    typer.echo(header)
+    for section, item in result.traits:
+        typer.echo(f"  {section}: {item}")
+    if not result.traits:
+        typer.echo("  (no trait tables to draw from)")
 
 
 @app.command()

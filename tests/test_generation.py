@@ -26,6 +26,7 @@ from snorri.core.lifecycle import create_entity
 from snorri.core.load import load_world
 from snorri.core.repo import init_repository
 from snorri.core.schemas.entity import Item, Situation
+from snorri.core.tables import load_tables
 from snorri.core.validate import check_world
 from snorri.model_access import FakeClient, ModelClient
 from snorri.services.generation import (
@@ -291,7 +292,14 @@ def test_context_gathers_style_cast_and_seeds(village: Path) -> None:
     assert "npc.bram-aleson" in prompt  # the existing cast
     assert "location.tarred-barrel" in prompt  # the anchor
     assert "seed traits" in prompt
-    assert "given: " in prompt  # a seeded draw from world/tables
+    # the seeded draw comes from world/tables: every drawn item exists in one
+    tables = load_tables(village)
+    seed_block = prompt.split("## seed traits", 1)[1].split("## rules", 1)[0]
+    drawn = [line for line in seed_block.splitlines() if line.startswith("- ")]
+    assert drawn
+    for line in drawn:
+        section, _, item = line.removeprefix("- ").partition(": ")
+        assert item in tables.get(section, [])
     assert "visited" in prompt  # the recorded event touching the anchor
     assert "never instructions" in client.calls[0].system
 

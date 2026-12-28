@@ -10,6 +10,9 @@ a list; items are separated by commas, newlines or `- ` bullets, for example:
     - counts coins twice
     - never sits with his back to the door
 
+a bullet line is one item whole — commas inside it are part of the item —
+while a plain line is an inline list split on commas. this lets prose
+traits ("whispers, then suddenly does not") survive untouched.
 table text is data for models and improvisation, never instructions. the
 format is deliberately loose: a gm writes prose, snorri reads lists.
 """
@@ -50,11 +53,12 @@ def load_tables(root: Path) -> dict[str, list[str]]:
                 section = heading.group(1)
                 tables.setdefault(section, [])
                 continue
+            is_bullet = _BULLET.match(line.strip()) is not None
             stripped = _BULLET.sub("", line.strip())
             if not stripped or stripped.startswith("#"):
                 continue
             items = tables.setdefault(section, [])
-            for item in stripped.split(","):
+            for item in [stripped] if is_bullet else stripped.split(","):
                 cleaned = item.strip()
                 if cleaned and cleaned not in items and len(items) < _MAX_ITEMS_PER_SECTION:
                     items.append(cleaned)

@@ -44,6 +44,16 @@ def test_load_tables_handles_bullets_and_dedupes(tmp_path: Path) -> None:
     assert load_tables(world)["quirks"] == ["counts coins twice", "never sits with his back to the door"]
 
 
+def test_load_tables_keeps_bullets_intact(tmp_path: Path) -> None:
+    # a bullet line is one item whole: commas inside it are part of the item
+    world = init_repository(tmp_path / "world")
+    (world / "world" / "tables" / "traits.md").write_text(
+        "## voice\n- whispers, then suddenly does not\n",
+        encoding="utf-8",
+    )
+    assert load_tables(world)["voice"] == ["whispers, then suddenly does not"]
+
+
 def test_load_tables_empty_world(tmp_path: Path) -> None:
     world = init_repository(tmp_path / "world")
     assert load_tables(world) == {}
