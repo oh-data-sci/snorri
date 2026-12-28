@@ -334,6 +334,17 @@ def test_partial_batch_reports_failures(village: Path) -> None:
     assert result.proposal_id.endswith("-npcs")
 
 
+def test_batch_drafts_see_their_earlier_batchmates(village: Path) -> None:
+    # distinctness within a batch: the second draft's prompt lists the first
+    client = _client([_npc("ulf net-mender"), _npc("sisa tide-turner")])
+    generate(village, Request(kind="npc", count=2), client, rng=random.Random(14))
+    prompts = [call.prompt for call in client.calls if call.purpose == "draft"]
+    assert len(prompts) == 2
+    assert "drafts already made in this batch" not in prompts[0]
+    assert "drafts already made in this batch" in prompts[1]
+    assert "ulf net-mender" in prompts[1]  # the first draft's name and opening
+
+
 def test_review_warnings_land_on_the_manifest(village: Path) -> None:
     client = _client([_npc("hako salter")], issues=["sounds too much like greta halvard"])
     result = generate(village, Request(kind="npc", count=1), client, rng=random.Random(5))

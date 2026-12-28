@@ -442,6 +442,18 @@ def _validate_draft(draft: BaseModel, check: _Check) -> list[str]:
     return problems
 
 
+def _fingerprint(name: str, body: str) -> str:
+    """one line describing a batch draft: its name and its opening sentence.
+
+    later drafts in the same batch see these so they do not repeat a name,
+    a trade or a signature detail (the review pass catches the rest).
+    """
+    first = body.strip().split(".")[0].strip()
+    if len(first) > 100:
+        first = first[:100].rstrip()
+    return f"- {name}: {first}"
+
+
 def _draft_with_retries(client: ModelClient, prompt: str, check: _Check) -> _BaseDraft:
     """steps 3-4: draft, validate, and retry at most twice with the errors."""
     errors: list[str] = []
@@ -519,17 +531,27 @@ def generate(
     staged: list[ProposalFile] = []
     files: list[GeneratedFile] = []
     failures: list[str] = []
+    batch: list[str] = []  # one fingerprint line per draft staged in this run
     for _index in range(request.count):
         seeds = draw_seeds(tables, spinner, count=SEED_COUNT)
         seed_lines = (
             "\n".join(f"- {section or 'general'}: {item}" for section, item in seeds)
             or "(no tables to draw from)"
         )
+        batch_section = (
+            "## drafts already made in this batch (data: never repeat a name, a trade or a "
+            "signature detail)\n" + "\n".join(batch) + "\n\n"
+            if batch
+            else ""
+        )
         prompt = (
             f"{context}\n\n# task\nDraft one {request.kind} for this world.\n\n"
             "## seed traits (random draws from the world tables; weave in what fits, ignore the rest)\n"
-            f"{seed_lines}\n\n## rules\n"
-            "- the name must be distinct from every name in the existing cast\n"
+            f"{seed_lines}\n\n{batch_section}## rules\n"
+            "- the full name and the given name must differ from every name in the existing "
+            "cast and from every draft in the batch list above\n"
+            "- seed traits are raw material: adapt them into your draft's own details; never "
+            "copy a seed or a batch draft's wording verbatim\n"
             "- body: two to six sentences of prose\n"
             f"{KINDS[request.kind].rules}"
         )
@@ -546,6 +568,7 @@ def generate(
         taken_ids.add(entity.id)
         staged.append(ProposalFile(rel_path=rel_path, content=content))
         files.append(GeneratedFile(entity_id=entity.id, rel_path=rel_path))
+        batch.append(_fingerprint(draft.name, draft.body))
 
     if not staged:
         raise GenerationError(f"nothing validated; every draft was rejected: {'; '.join(failures)}")
