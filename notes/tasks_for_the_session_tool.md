@@ -15,12 +15,13 @@ the primary function of the session assistance tool is to provide the game maste
 (note that syntax is not fixed yet and may vary from examples above)
 
 ## future ideas:
-Beyond lookup, dice, and logging, a GM aid can help with the moments between those actions:
-1. Orient the scene. Show the current location, who is there, what’s nearby, and the relevant time or session day.
-2. Surface relevant context. Bring up linked NPCs, places, open situations, clues, and facts that matter to the current scene—without making the GM search for each one.
-3. Track what people know and how they feel. Show who knows a fact, and an NPC’s attitude toward the party or a particular PC.
-4. Keep track of moving parts. Show item holders, NPC locations, situation clocks, and unresolved threads. Make it easy to update them as play unfolds.
-5. Improvise when preparation runs out. Offer a name, a few traits, or a quick description from the world’s existing material. Snorri’s design plans offline NPC improvisation for a later milestone.
-6. Capture details that aren’t state changes. Record a brief interaction, a player quote, a clue the GM wants to revisit, or an unresolved question.
-7. Correct mistakes safely. Let the GM retract a mistaken log entry and record a correction without losing the original history.
-8. Make actions quick to enter. Support fuzzy names, aliases, completion, and clear prompts for missing information so the GM can keep attention on the table.
+beyond lookup, dice, and logging, a gm aid can help with the moments between those actions:
+
+1. **set the scene:** show and describe the current location, who is there, what’s nearby, and the relevant time or session day. 
+2. **surface relevant context:** bring up linked npcs, places, open situations, clues, and facts that matter to the current scene—without making the gm search for each one.
+3. **track npc knowledge and attitudes:**. show who knows a fact, and an npc’s attitude toward the party or a particular pc.
+4. **keep track of moving parts:** time, supplies, health, show item holders, npc locations, situation clocks, and unresolved threads. make it easy to update them as play unfolds.
+5. **improvisation aids:** when preparation runs out, offers a name, a few traits, or a quick description from the world’s existing material. snorri’s design plans offline npc improvisation for a later milestone.
+6. **capture details:** record a brief interaction, a player quote, a clue the gm wants to revisit, or an unresolved question.
+7. **correct mistakes safely:** let the gm retract a mistaken log entry and record a correction without losing the original history.
+8. **usability enhancements:** make actions quick to enter. support fuzzy names, aliases, completion, and clear prompts for missing information so the gm can keep attention on the table.
