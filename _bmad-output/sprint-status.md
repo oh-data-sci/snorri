@@ -64,8 +64,8 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 
 | story | title | priority | status | notes |
 | --- | --- | --- | --- | --- |
-| s4.1 | recap drafting | m | ⚪ ready | `snorri review` drafts a recap from the session log into `sessions/NNN/recap.md` (r1); model-backed, staged as a proposal file |
-| s4.2 | loose ends and thin spots | s | ⚪ ready | open situations + thinly described entities near where the party is heading (r2); computed in code, report output |
+| s4.1 | recap drafting | m | ✅ done | `snorri review` drafts a recap from the session log into `sessions/NNN/recap.md` (r1); model-backed, staged as a proposal file; skipped with a note when `[model]` is unset (commit `55e64b4`) |
+| s4.2 | loose ends and thin spots | s | ✅ done | open situations with clock standing + thinly described entities near the party's latest visit (r2); computed in code, report output (threads in `--json`) |
 | s4.3 | clock proposals | s | ⚪ ready | proposed `clock_advanced` for neglected situations (r3) via an optional `events:` block in the proposal manifest (gm-approved format extension, 2026-12-28); accept appends to the session log |
 | s4.4 | proposal diffs and attitude baselines | m | ⚪ ready | end-of-session attitude-baseline proposals (prd "current state"); diffs cover files and events (r4); **acceptance: a mock session produces acceptable proposals** |
 | s4.5 | session sheet and contradiction check | s | ⏸ deferred | w6/w7 stretch; not in the milestone-4 deliverable line ("recap, loose ends, clocks, diffs") — deferred per prd "s should follow"; noted for the tui milestone |

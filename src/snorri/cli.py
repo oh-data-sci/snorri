@@ -1020,12 +1020,26 @@ def review(
                 "recap": result.recap_path,
                 "proposal": result.proposal_id,
                 "warnings": result.warnings,
+                "threads": [
+                    {"kind": thread.kind, "entity_id": thread.entity_id, "text": thread.text}
+                    for thread in result.threads
+                ],
             },
         )
         return
     typer.echo(f"session {result.session:03d} — {result.events} event(s), day {result.day}")
     if result.recap_path:
         typer.echo(f"recap: staged as {result.recap_path}")
+    open_ends = [thread for thread in result.threads if thread.kind == "open-situation"]
+    thin = [thread for thread in result.threads if thread.kind == "thin-spot"]
+    if open_ends:
+        typer.echo("loose ends:")
+        for thread in open_ends:
+            typer.echo(f"  - {thread.text}")
+    if thin:
+        typer.echo("thin spots:")
+        for thread in thin:
+            typer.echo(f"  - {thread.text}")
     for warning in result.warnings:
         typer.echo(f"note: {warning}")
     if result.proposal_id:

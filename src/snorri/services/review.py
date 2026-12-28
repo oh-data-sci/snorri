@@ -19,15 +19,18 @@ recap works offline (quality requirements).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from snorri.core.drafts import ProposalFile, new_proposal_id, write_proposal
-from snorri.core.events import Event, read_events, session_numbers
+from snorri.core.events import Event, all_events, read_events, session_numbers
 from snorri.core.load import LoadedWorld, load_world
+from snorri.core.replay import WorldState, replay
 from snorri.core.schemas.draft import ProposalManifest
+from snorri.core.schemas.entity import EntityStatus, Item, Location, Npc, Situation
+from snorri.core.schemas.events import EventType
 from snorri.model_access import ModelCallError, ModelClient
 
 RECAP_SYSTEM = (
@@ -56,6 +59,21 @@ class RecapDraft(BaseModel):
 
 
 @dataclass(frozen=True)
+class Thread:
+    """one line of the loose-ends report (r2): an open thread or a thin spot."""
+
+    #: "open-situation" or "thin-spot"
+    kind: str
+    entity_id: str
+    text: str
+
+
+def _no_threads() -> list[Thread]:
+    """an explicitly typed empty list; pyright cannot infer `default_factory=list` here."""
+    return []
+
+
+@dataclass(frozen=True)
 class ReviewResult:
     """what one `snorri review` run produced."""
 
@@ -66,6 +84,7 @@ class ReviewResult:
     proposal_id: str | None
     manifest: ProposalManifest | None
     warnings: list[str]
+    threads: list[Thread] = field(default_factory=_no_threads)
 
 
 # -- the session ------------------------------------------------------------------------
@@ -154,6 +173,71 @@ def _recap(
     return ProposalFile(rel_path=f"sessions/{session:03d}/recap.md", content=_recap_content(draft, session))
 
 
+# -- loose ends and thin spots (r2) ----------------------------------------------------------
+
+
+def _open_situations(world: LoadedWorld, state: WorldState, logged: list[Event]) -> list[Thread]:
+    """open situations with their clock standing: the loose ends of the world."""
+    advanced: dict[str, Event] = {}
+    for event in logged:  # `logged` is in event_seq order: the last hit is the latest
+        if event.type is EventType.CLOCK_ADVANCED and event.target is not None:
+            advanced[event.target] = event
+    threads: list[Thread] = []
+    for entity_id, entity in sorted(world.entities.items()):
+        if not isinstance(entity, Situation) or entity.status is not EntityStatus.CANON:
+            continue
+        status = state.status_of(entity_id)
+        if status is not None and status.status != "open":
+            continue
+        position = state.clock_position(entity_id) or 0
+        hit = advanced.get(entity_id)
+        when = f"last advanced session {hit.session} day {hit.day}" if hit else "never advanced"
+        threads.append(
+            Thread(
+                "open-situation",
+                entity_id,
+                f"{entity_id} — open, clock {position}/{len(entity.clock)}; {when}",
+            )
+        )
+    return threads
+
+
+def _thin_spots(world: LoadedWorld, state: WorldState) -> list[Thread]:
+    """thinly described entities near where the party is heading (r2).
+
+    "near" means: an npc whose replayed location is the party's latest visit, a
+    location nested under it, or an item dropped there. pcs have no location
+    of their own, so they are never listed.
+    """
+    where = state.party_location
+    if where is None:
+        return []
+    spots: list[Thread] = []
+    for entity_id, entity in sorted(world.entities.items()):
+        if entity.status is not EntityStatus.CANON:
+            continue
+        if isinstance(entity, Npc):
+            nearby = (state.npc_location(entity_id) or entity.location) == where
+        elif isinstance(entity, Location):
+            nearby = entity.parent == where
+        elif isinstance(entity, Item):
+            nearby = state.item_location_of(entity_id) == where
+        else:
+            continue
+        if not nearby:
+            continue
+        body = world.bodies.get(entity_id, "").strip()
+        if len(body) < THIN_BODY_CHARS:
+            spots.append(
+                Thread(
+                    "thin-spot",
+                    entity_id,
+                    f"{entity_id} — {len(body)} characters of prose, at {where}",
+                )
+            )
+    return spots
+
+
 # -- the run ------------------------------------------------------------------------------
 
 
@@ -166,9 +250,15 @@ def review_session(
     if issues:
         raise ReviewError(f"world has issues; run `snorri check` first ({len(issues)})")
     events = read_events(root, number)
+    logged = all_events(root)
+    state = replay(world, logged)
     day = max(events, key=lambda event: event.event_seq).day
 
     warnings: list[str] = []
+    threads = _open_situations(world, state, logged) + _thin_spots(world, state)
+    if state.party_location is None:
+        warnings.append("the party has visited nowhere yet; thin spots need a visited place")
+
     staged: list[ProposalFile] = []
     recap = _recap(client, world, number, events, warnings)
     if recap is not None:
@@ -190,4 +280,5 @@ def review_session(
         proposal_id=proposal_id,
         manifest=manifest,
         warnings=warnings,
+        threads=threads,
     )

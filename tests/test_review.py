@@ -148,6 +148,88 @@ def test_review_without_sessions_is_refused(village: Path) -> None:
         review_session(empty, client=None)
 
 
+# -- loose ends and thin spots (s4.2) ---------------------------------------------------------
+
+
+def test_open_situations_are_loose_ends(village: Path) -> None:
+    _scripted_session(village)
+
+    result = review_session(village, client=None)
+
+    ends = [thread for thread in result.threads if thread.kind == "open-situation"]
+    assert any(
+        "situation.smuggling" in thread.text
+        and "clock 0/3" in thread.text
+        and "never advanced" in thread.text
+        for thread in ends
+    )
+
+
+def test_clock_history_shows_in_the_thread(village: Path) -> None:
+    _scripted_session(village)
+    record_update(village, "clock", {"situation": "smuggling", "to": 1}, Common())
+
+    result = review_session(village, client=None)
+
+    ends = [thread for thread in result.threads if thread.kind == "open-situation"]
+    assert any(
+        "clock 1/3" in thread.text and "last advanced session 1 day 1" in thread.text for thread in ends
+    )
+
+
+def test_resolved_situations_are_not_loose_ends(village: Path) -> None:
+    _scripted_session(village)
+    record_update(
+        village,
+        "status",
+        {"situation": "smuggling", "set": "resolved", "resolution": "the party turns bram in"},
+        Common(),
+    )
+
+    result = review_session(village, client=None)
+
+    assert not any(thread.kind == "open-situation" for thread in result.threads)
+
+
+def test_thin_spots_near_where_the_party_is(village: Path) -> None:
+    _scripted_session(village)  # the party ends at the tarred barrel
+
+    result = review_session(village, client=None)
+
+    spots = {thread.entity_id for thread in result.threads if thread.kind == "thin-spot"}
+    assert "npc.bram-aleson" in spots  # 81 characters of prose at the tarred barrel
+
+
+def test_thin_spots_follow_the_party(village: Path) -> None:
+    start_session(village, day=1)
+    record_update(village, "visit", {"location": "harbour"}, Common())
+
+    result = review_session(village, client=None)
+
+    spots = {thread.entity_id for thread in result.threads if thread.kind == "thin-spot"}
+    assert "npc.bram-aleson" not in spots  # bram stays at the tarred barrel
+
+
+def test_thin_spots_need_a_visited_place(village: Path) -> None:
+    start_session(village, day=1)
+
+    result = review_session(village, client=None)
+
+    assert not any(thread.kind == "thin-spot" for thread in result.threads)
+    assert any("visited nowhere" in warning for warning in result.warnings)
+
+
+def test_review_cli_reports_threads(village: Path) -> None:
+    _scripted_session(village)
+    result = runner.invoke(app, ["review", "--root", str(village)])
+    assert result.exit_code == 0, result.output
+    assert "loose ends:" in result.output
+    assert "situation.smuggling" in result.output
+    assert "thin spots:" in result.output
+    json_result = runner.invoke(app, ["review", "--root", str(village), "--json"])
+    assert '"kind": "open-situation"' in json_result.output
+
+
 # -- the cli ------------------------------------------------------------------------------
 
 
