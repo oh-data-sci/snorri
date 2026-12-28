@@ -33,6 +33,7 @@ name = ""            # name of this world
 [model]
 provider = ""        # e.g. anthropic, openai, google, ollama
 model = ""           # provider-specific model id; keys come from the environment
+base_url = ""        # optional: OpenAI-compatible endpoint, e.g. http://127.0.0.1:8000/v1
 
 [paths]
 # optional overrides; defaults follow the snorri repository layout
