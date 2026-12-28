@@ -50,7 +50,8 @@ def _update(root: Path, aspect: str, refs: dict[str, object]) -> None:
 
 def test_find_matches_names_aliases_tags_and_prose(village: Path) -> None:
     assert find_entities(village, "tarred barrel")[0].id == "location.tarred-barrel"
-    assert find_entities(village, "the barman")[0].id == "npc.bram-aleson"
+    # "the barman" ties legitimately: hal stoup's alias is "barman" too.
+    assert any(hit.id == "npc.bram-aleson" for hit in find_entities(village, "the barman"))
     assert any(hit.id == "location.tarred-barrel" for hit in find_entities(village, "tavern"))
 
 
