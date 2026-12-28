@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 from snorri.cli import app
 from snorri.core.drafts import (
     ProposalFile,
+    ProposalRequest,
     list_proposals,
     new_proposal_id,
     write_proposal,
@@ -51,7 +52,7 @@ def _stage(
         village,
         proposal_id=proposal_id,
         kind=kind,
-        files=[ProposalFile(rel_path=rel_path, content=content)],
+        request=ProposalRequest(files=[ProposalFile(rel_path=rel_path, content=content)]),
     )
     return proposal_id
 
@@ -88,7 +89,8 @@ def test_drafts_diff_shows_the_change(village: Path) -> None:
     result = runner.invoke(app, ["drafts", "diff", proposal_id, "--root", str(village), "--json"])
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    entry = payload["data"][0]
+    assert payload["data"]["events"] == []
+    entry = payload["data"]["files"][0]
     assert entry["path"] == "world/npcs/bram-aleson.md"
     assert entry["action"] == "replace"
     assert entry["drifted"] is False
@@ -105,7 +107,7 @@ def test_accept_refuses_when_the_target_drifted(village: Path) -> None:
         bram.read_text(encoding="utf-8") + "\nthe gm edited this after drafting.\n", encoding="utf-8"
     )
     diff = runner.invoke(app, ["drafts", "diff", proposal_id, "--root", str(village), "--json"])
-    assert json.loads(diff.output)["data"][0]["drifted"] is True
+    assert json.loads(diff.output)["data"]["files"][0]["drifted"] is True
     result = runner.invoke(app, ["drafts", "accept", proposal_id, "--root", str(village), "--json"])
     assert result.exit_code == 1
     payload = json.loads(result.output)

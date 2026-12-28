@@ -24,11 +24,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from snorri.core.drafts import ProposalFile, new_proposal_id, write_proposal
+from snorri.core.drafts import ProposalFile, ProposalRequest, new_proposal_id, write_proposal
 from snorri.core.events import Event, all_events, read_events, session_numbers
 from snorri.core.load import LoadedWorld, load_world
 from snorri.core.replay import WorldState, replay
-from snorri.core.schemas.draft import ProposalManifest
+from snorri.core.schemas.draft import EventProposal, EventProposals, ProposalManifest
 from snorri.core.schemas.entity import EntityStatus, Item, Location, Npc, Situation
 from snorri.core.schemas.events import EventType
 from snorri.model_access import ModelCallError, ModelClient
@@ -73,6 +73,11 @@ def _no_threads() -> list[Thread]:
     return []
 
 
+def _no_event_proposals() -> list[EventProposal]:
+    """an explicitly typed empty list; pyright cannot infer `default_factory=list` here."""
+    return []
+
+
 @dataclass(frozen=True)
 class ReviewResult:
     """what one `snorri review` run produced."""
@@ -85,6 +90,7 @@ class ReviewResult:
     manifest: ProposalManifest | None
     warnings: list[str]
     threads: list[Thread] = field(default_factory=_no_threads)
+    event_proposals: list[EventProposal] = field(default_factory=_no_event_proposals)
 
 
 # -- the session ------------------------------------------------------------------------
@@ -238,6 +244,61 @@ def _thin_spots(world: LoadedWorld, state: WorldState) -> list[Thread]:
     return spots
 
 
+# -- clock proposals (r3) ---------------------------------------------------------------------
+
+
+def _clock_proposals(
+    world: LoadedWorld, state: WorldState, events: list[Event], logged: list[Event]
+) -> tuple[list[EventProposal], list[str]]:
+    """propose a clock advance for every situation the session neglected (r3).
+
+    a situation is neglected when it is open (status open or never set), the
+    session logged no `clock_advanced` for it (retractions do not count), and
+    its clock has not run its course. a situation at its final step is called
+    out instead: the clock's last thing has happened, and only the gm can say
+    what that means for the situation's status.
+    """
+    retracted = {
+        event.data.retracts[0]
+        for event in logged
+        if event.type is EventType.RETRACTED  # type: ignore[union-attr]
+    }
+    touched = {
+        event.target
+        for event in events
+        if event.type is EventType.CLOCK_ADVANCED and event.target is not None and event.id not in retracted
+    }
+    proposals: list[EventProposal] = []
+    notes: list[str] = []
+    for entity_id, entity in sorted(world.entities.items()):
+        if not isinstance(entity, Situation) or entity.status is not EntityStatus.CANON:
+            continue
+        status = state.status_of(entity_id)
+        if status is not None and status.status != "open":
+            continue
+        position = state.clock_position(entity_id) or 0
+        steps = len(entity.clock)
+        if position >= steps:
+            # whether the session moved it there or not, the clock's last
+            # thing has happened: only the gm can say what that means.
+            notes.append(
+                f"{entity_id}'s clock has run its course ({position}/{steps}); "
+                "consider `snorri update status`"
+            )
+            continue
+        if entity_id in touched:
+            continue
+        proposals.append(
+            EventProposal(
+                type=EventType.CLOCK_ADVANCED,
+                target=entity_id,
+                data={"position": position + 1},
+                note="review: the session left this situation to its clock",
+            )
+        )
+    return proposals, notes
+
+
 # -- the run ------------------------------------------------------------------------------
 
 
@@ -258,6 +319,8 @@ def review_session(
     threads = _open_situations(world, state, logged) + _thin_spots(world, state)
     if state.party_location is None:
         warnings.append("the party has visited nowhere yet; thin spots need a visited place")
+    event_proposals, clock_notes = _clock_proposals(world, state, events, logged)
+    warnings.extend(clock_notes)
 
     staged: list[ProposalFile] = []
     recap = _recap(client, world, number, events, warnings)
@@ -266,10 +329,16 @@ def review_session(
 
     proposal_id: str | None = None
     manifest: ProposalManifest | None = None
-    if staged:
+    if staged or event_proposals:
+        event_block = (
+            EventProposals(session=number, day=day, events=event_proposals) if event_proposals else None
+        )
         proposal_id = new_proposal_id(root, "review", anchor=f"session-{number:03d}")
         manifest = write_proposal(
-            root, proposal_id=proposal_id, kind="review", files=staged, warnings=warnings
+            root,
+            proposal_id=proposal_id,
+            kind="review",
+            request=ProposalRequest(files=staged, warnings=warnings, events=event_block),
         )
 
     return ReviewResult(
@@ -281,4 +350,5 @@ def review_session(
         manifest=manifest,
         warnings=warnings,
         threads=threads,
+        event_proposals=event_proposals,
     )

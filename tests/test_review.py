@@ -15,8 +15,20 @@ import pytest
 from typer.testing import CliRunner
 
 from snorri.cli import app
-from snorri.core.drafts import accept_proposal, list_proposals
-from snorri.core.events import end_session, start_session
+from snorri.core.drafts import (
+    DraftError,
+    ProposalRequest,
+    accept_proposal,
+    diff_proposal,
+    list_proposals,
+    new_proposal_id,
+    write_proposal,
+)
+from snorri.core.events import end_session, read_events, retract_event, start_session
+from snorri.core.load import load_world
+from snorri.core.replay import replay
+from snorri.core.schemas.draft import EventProposal, EventProposals
+from snorri.core.schemas.events import EventType
 from snorri.core.validate import check_world
 from snorri.model_access import FakeClient, ModelCallError
 from snorri.services.play import Common, record_update
@@ -111,8 +123,13 @@ def test_recap_skipped_without_a_model(village: Path) -> None:
     result = review_session(village, client=None)
 
     assert result.recap_path is None
-    assert result.proposal_id is None
     assert any("offline" in warning for warning in result.warnings)
+    # the clock proposals need no model: an events-only proposal is still staged
+    assert result.proposal_id is not None
+    assert result.manifest is not None
+    assert result.manifest.files == []
+    assert result.manifest.events is not None
+    assert len(result.manifest.events.events) == 1
 
 
 def test_recap_failure_is_a_warning_not_a_crash(village: Path) -> None:
@@ -230,6 +247,174 @@ def test_review_cli_reports_threads(village: Path) -> None:
     assert '"kind": "open-situation"' in json_result.output
 
 
+# -- clock proposals and event blocks (s4.3) ---------------------------------------------------
+
+
+def _stage_clock_proposal(village: Path, position: int, target: str = "situation.smuggling") -> str:
+    """an events-only proposal: one clock advance, staged directly."""
+    block = EventProposals(
+        session=1,
+        day=1,
+        events=[
+            EventProposal(
+                type=EventType.CLOCK_ADVANCED,
+                target=target,
+                data={"position": position},
+                note="test proposal",
+            )
+        ],
+    )
+    proposal_id = new_proposal_id(village, "review", anchor="session-001")
+    write_proposal(
+        village,
+        proposal_id=proposal_id,
+        kind="review",
+        request=ProposalRequest(files=[], events=block),
+    )
+    return proposal_id
+
+
+def test_accept_appends_proposed_events(village: Path) -> None:
+    _scripted_session(village)
+    proposal_id = _stage_clock_proposal(village, position=1)
+
+    accept_proposal(village, proposal_id)
+
+    logged = read_events(village, 1)
+    advances = [event for event in logged if event.type is EventType.CLOCK_ADVANCED]
+    assert len(advances) == 1
+    assert advances[0].target == "situation.smuggling"
+    assert advances[0].data.position == 1
+    assert advances[0].session == 1
+    assert advances[0].day == 1
+    assert advances[0].note == "test proposal"
+    world, _ = load_world(village)
+    assert replay(world, logged).clock_position("situation.smuggling") == 1
+    assert check_world(village) == []
+
+
+def test_accept_refuses_an_event_whose_target_is_gone(village: Path) -> None:
+    _scripted_session(village)
+    proposal_id = _stage_clock_proposal(village, position=1, target="situation.nope")
+
+    with pytest.raises(DraftError, match="not in the world"):
+        accept_proposal(village, proposal_id)
+
+    assert not any(event.type is EventType.CLOCK_ADVANCED for event in read_events(village, 1))
+    assert (village / "drafts" / proposal_id).is_dir(), "a refused proposal stays pending"
+
+
+def test_accept_refuses_a_clock_regression(village: Path) -> None:
+    _scripted_session(village)
+    record_update(village, "clock", {"situation": "smuggling", "to": 2}, Common())
+    proposal_id = _stage_clock_proposal(village, position=1)
+
+    with pytest.raises(DraftError, match="clock regression"):
+        accept_proposal(village, proposal_id)
+
+    assert not any(
+        event.type is EventType.CLOCK_ADVANCED and event.note == "test proposal"
+        for event in read_events(village, 1)
+    )
+
+
+def test_diff_shows_event_lines(village: Path) -> None:
+    _scripted_session(village)
+    proposal_id = _stage_clock_proposal(village, position=1)
+
+    proposal_diff = diff_proposal(village, proposal_id)
+
+    assert proposal_diff.files == []
+    assert len(proposal_diff.events) == 1
+    assert "clock_advanced → situation.smuggling — position 1" in proposal_diff.events[0]
+    assert "session 1, day 1" in proposal_diff.events[0]
+
+
+def test_review_proposes_a_clock_advance(village: Path) -> None:
+    _scripted_session(village)  # the session never touches the smuggling clock
+
+    result = review_session(village, client=None)
+
+    assert result.proposal_id is not None
+    assert len(result.event_proposals) == 1
+    proposal = result.event_proposals[0]
+    assert proposal.type is EventType.CLOCK_ADVANCED
+    assert proposal.target == "situation.smuggling"
+    assert proposal.data == {"position": 1}
+
+    accept_proposal(village, result.proposal_id)
+    logged = read_events(village, 1)
+    world, _ = load_world(village)
+    assert replay(world, logged).clock_position("situation.smuggling") == 1
+
+
+def test_review_skips_situations_the_session_touched(village: Path) -> None:
+    _scripted_session(village)
+    record_update(village, "clock", {"situation": "smuggling", "to": 1}, Common())
+
+    result = review_session(village, client=None)
+
+    assert result.event_proposals == []
+
+
+def test_review_skips_resolved_situations(village: Path) -> None:
+    _scripted_session(village)
+    record_update(
+        village,
+        "status",
+        {"situation": "smuggling", "set": "resolved", "resolution": "the party turns bram in"},
+        Common(),
+    )
+
+    result = review_session(village, client=None)
+
+    assert result.event_proposals == []
+
+
+def test_a_retracted_advance_counts_as_neglected(village: Path) -> None:
+    _scripted_session(village)
+    advance = record_update(village, "clock", {"situation": "smuggling", "to": 1}, Common())
+    retract_event(village, advance.id)
+
+    result = review_session(village, client=None)
+
+    # the retraction undid the advance: the clock is back at 0, so review
+    # proposes advancing to 1 again
+    assert len(result.event_proposals) == 1
+    assert result.event_proposals[0].data == {"position": 1}
+
+
+def test_a_clock_at_its_last_step_is_called_out(village: Path) -> None:
+    _scripted_session(village)
+    record_update(village, "clock", {"situation": "smuggling", "to": 3}, Common())
+
+    result = review_session(village, client=None)
+
+    assert result.event_proposals == []
+    assert any("run its course" in warning for warning in result.warnings)
+
+
+def test_review_proposal_carries_recap_and_events(village: Path) -> None:
+    _scripted_session(village)
+    client = FakeClient({"recap": [RECAP]})
+
+    result = review_session(village, client=client)
+
+    manifest = result.manifest
+    assert manifest is not None
+    assert result.proposal_id is not None
+    assert [proposed.path for proposed in manifest.files] == ["sessions/001/recap.md"]
+    assert manifest.events is not None
+    assert len(manifest.events.events) == 1
+
+    accept_proposal(village, result.proposal_id)
+    assert (village / "sessions" / "001" / "recap.md").is_file()
+    logged = read_events(village, 1)
+    world, _ = load_world(village)
+    assert replay(world, logged).clock_position("situation.smuggling") == 1
+    assert check_world(village) == []
+
+
 # -- the cli ------------------------------------------------------------------------------
 
 
@@ -237,11 +422,17 @@ def test_review_cli_reports_offline(village: Path) -> None:
     _scripted_session(village)
     result = runner.invoke(app, ["review", "--root", str(village), "--json"])
     assert result.exit_code == 0, result.output
-    payload = result.output
-    assert '"ok": true' in payload
-    assert '"session": 1' in payload
-    assert '"recap": null' in payload
-    assert "nothing to propose" in runner.invoke(app, ["review", "--root", str(village)]).output
+    assert '"ok": true' in result.output
+    assert '"session": 1' in result.output
+    assert '"recap": null' in result.output
+    # no model, but the clock proposals still stage an events-only proposal
+    pending = list_proposals(village)
+    assert len(pending) == 1
+    assert pending[0].events is not None
+    assert pending[0].files == []
+    human = runner.invoke(app, ["review", "--root", str(village)])
+    assert "clock proposals:" in human.output
+    assert "situation.smuggling → clock position 1" in human.output
 
 
 def test_review_cli_with_a_scripted_model(village: Path, monkeypatch: pytest.MonkeyPatch) -> None:

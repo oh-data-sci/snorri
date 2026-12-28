@@ -19,6 +19,7 @@ from snorri.core.drafts import (
     DraftError,
     ProposalFile,
     ProposalManifest,
+    ProposalRequest,
     accept_proposal,
     diff_proposal,
     list_proposals,
@@ -57,8 +58,10 @@ def _stage(
         root,
         proposal_id=proposal_id,
         kind="npc",
-        files=[ProposalFile(rel_path=path, content=content) for path, content in files.items()],
-        warnings=warnings,
+        request=ProposalRequest(
+            files=[ProposalFile(rel_path=path, content=content) for path, content in files.items()],
+            warnings=warnings,
+        ),
     )
 
 
@@ -86,8 +89,13 @@ def test_write_proposal_rejects_duplicate_id(root: Path) -> None:
 
 
 def test_write_proposal_rejects_empty(root: Path) -> None:
-    with pytest.raises(DraftError, match="at least one file"):
-        write_proposal(root, proposal_id="20261228-x-npcs", kind="npc", files=[])
+    with pytest.raises(DraftError, match="at least one file or an event block"):
+        write_proposal(
+            root,
+            proposal_id="20261228-x-npcs",
+            kind="npc",
+            request=ProposalRequest(files=[]),
+        )
     assert not (root / "drafts" / "20261228-x-npcs").exists()
 
 
@@ -171,19 +179,34 @@ def test_reject_archives_without_touching_world(root: Path) -> None:
 
 def test_diff_proposal_shows_create_and_drift(root: Path) -> None:
     manifest = _stage(root, {"world/npcs/hal-bram.md": NPC_CONTENT})
-    diffs = diff_proposal(root, manifest.proposal)
-    assert len(diffs) == 1
-    assert diffs[0].action == "create"
-    assert diffs[0].drifted is False
-    assert "hal bram" in diffs[0].text
+    proposal_diff = diff_proposal(root, manifest.proposal)
+    assert proposal_diff.events == []  # no event block: nothing proposed as events
+    assert len(proposal_diff.files) == 1
+    only = proposal_diff.files[0]
+    assert only.action == "create"
+    assert only.drifted is False
+    assert "hal bram" in only.text
     # after accept the same content diffs cleanly as an untouched replace
     accept_proposal(root, manifest.proposal)
     second = _stage(root, {"world/npcs/hal-bram.md": NPC_CONTENT}, proposal_id="20260102-b-npcs")
-    untouched = diff_proposal(root, second.proposal)
+    untouched = diff_proposal(root, second.proposal).files
     assert untouched[0].drifted is False
     (root / "world" / "npcs" / "hal-bram.md").write_text(NPC_CONTENT + "edited\n", encoding="utf-8")
-    drifted = diff_proposal(root, second.proposal)
+    drifted = diff_proposal(root, second.proposal).files
     assert drifted[0].drifted is True
+
+
+def test_manifest_without_an_events_block_stays_valid(root: Path) -> None:
+    # the events block is additive (gm decision 2026-12-28): manifests written
+    # before s4.3 have no such key and must keep loading.
+    manifest = _stage(root, {"world/npcs/hal-bram.md": NPC_CONTENT})
+    path = root / "drafts" / manifest.proposal / "manifest.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw.pop("events", None)
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    loaded = load_manifest(root, manifest.proposal)
+    assert loaded.events is None
+    assert loaded.files[0].path == "world/npcs/hal-bram.md"
 
 
 def test_manifest_yaml_round_trips(root: Path) -> None:

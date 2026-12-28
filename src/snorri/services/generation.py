@@ -29,7 +29,7 @@ from typing import Any, cast
 import yaml
 from pydantic import BaseModel, Field, ValidationError
 
-from snorri.core.drafts import ProposalFile, new_proposal_id, write_proposal
+from snorri.core.drafts import ProposalFile, ProposalRequest, new_proposal_id, write_proposal
 from snorri.core.events import all_events
 from snorri.core.frontmatter import dumps_document
 from snorri.core.lifecycle import DIR_FOR_TYPE
@@ -576,7 +576,10 @@ def generate(
     anchor_slug = anchor_id.split(".", 1)[1] if anchor_id else None
     proposal_id = new_proposal_id(root, request.kind, anchor_slug)
     manifest = write_proposal(
-        root, proposal_id=proposal_id, kind=request.kind, files=staged, warnings=warnings
+        root,
+        proposal_id=proposal_id,
+        kind=request.kind,
+        request=ProposalRequest(files=staged, warnings=warnings),
     )
     return Result(
         proposal_id=proposal_id,

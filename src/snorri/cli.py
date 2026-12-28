@@ -21,6 +21,7 @@ from snorri.core.drafts import (
     accept_proposal,
     diff_proposal,
     list_proposals,
+    load_manifest,
     reject_proposal,
 )
 from snorri.core.events import (
@@ -894,6 +895,7 @@ def drafts_list(
                     "count": manifest.count,
                     "created": manifest.created,
                     "warnings": manifest.warnings,
+                    "events": len(manifest.events.events) if manifest.events else 0,
                     "files": [proposed.path for proposed in manifest.files],
                 }
                 for manifest in manifests
@@ -905,7 +907,10 @@ def drafts_list(
         return
     for manifest in manifests:
         notes = f"  ({len(manifest.warnings)} review warning(s))" if manifest.warnings else ""
-        typer.echo(f"{manifest.proposal}  {manifest.kind} x{manifest.count}  {manifest.created}{notes}")
+        events = f"  +{len(manifest.events.events)} event(s)" if manifest.events else ""
+        typer.echo(
+            f"{manifest.proposal}  {manifest.kind} x{manifest.count}{events}  {manifest.created}{notes}"
+        )
         for proposed in manifest.files:
             typer.echo(f"    {proposed.path}")
 
@@ -919,7 +924,7 @@ def drafts_diff(
     """show what a proposal would change, file by file; marks stale targets."""
     try:
         world_root = _resolve_root(root)
-        diffs = diff_proposal(world_root, proposal_id)
+        proposal_diff = diff_proposal(world_root, proposal_id)
     except (DraftError, LifecycleError) as exc:
         _emit(json_out=json_out, ok=False, message=str(exc))
         raise typer.Exit(code=1) from exc
@@ -927,16 +932,21 @@ def drafts_diff(
         _emit(
             json_out=True,
             ok=True,
-            data=[
-                {"path": diff.path, "action": diff.action, "drifted": diff.drifted, "diff": diff.text}
-                for diff in diffs
-            ],
+            data={
+                "files": [
+                    {"path": diff.path, "action": diff.action, "drifted": diff.drifted, "diff": diff.text}
+                    for diff in proposal_diff.files
+                ],
+                "events": proposal_diff.events,
+            },
         )
         return
-    for diff in diffs:
+    for diff in proposal_diff.files:
         stale = "  [STALE: target changed since drafting]" if diff.drifted else ""
         typer.echo(f"--- {diff.action}: {diff.path}{stale}")
         typer.echo(diff.text)
+    for line in proposal_diff.events:
+        typer.echo(line)
 
 
 @drafts_app.command("accept")
@@ -945,18 +955,23 @@ def drafts_accept(
     root: RootOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """apply a proposal: verify every hash, write every file, archive it."""
+    """apply a proposal: verify every hash, write every file, append events, archive it."""
     try:
         world_root = _resolve_root(root)
+        manifest = load_manifest(world_root, proposal_id)
         written = accept_proposal(world_root, proposal_id)
     except (DraftError, LifecycleError) as exc:
         _emit(json_out=json_out, ok=False, message=str(exc))
         raise typer.Exit(code=1) from exc
+    event_count = len(manifest.events.events) if manifest.events is not None else 0
+    message = f"accepted {proposal_id}: {len(written)} file(s) written"
+    if event_count:
+        message += f", {event_count} event(s) appended to the session log"
     _emit(
         json_out=json_out,
         ok=True,
-        data={"written": written},
-        message=f"accepted {proposal_id}: {len(written)} file(s) written",
+        data={"written": written, "events_appended": event_count},
+        message=message,
     )
 
 
@@ -1024,6 +1039,10 @@ def review(
                     {"kind": thread.kind, "entity_id": thread.entity_id, "text": thread.text}
                     for thread in result.threads
                 ],
+                "proposed_events": [
+                    {"type": proposal.type.value, "target": proposal.target, "data": proposal.data}
+                    for proposal in result.event_proposals
+                ],
             },
         )
         return
@@ -1040,6 +1059,10 @@ def review(
         typer.echo("thin spots:")
         for thread in thin:
             typer.echo(f"  - {thread.text}")
+    if result.event_proposals:
+        typer.echo("clock proposals:")
+        for proposal in result.event_proposals:
+            typer.echo(f"  - {proposal.target} → clock position {proposal.data.get('position')}")
     for warning in result.warnings:
         typer.echo(f"note: {warning}")
     if result.proposal_id:

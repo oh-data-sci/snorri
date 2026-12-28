@@ -20,13 +20,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import ValidationError
 
+from snorri.core.events import EventLogError, all_events, append_event, read_events
+from snorri.core.load import load_world
+from snorri.core.replay import replay
 from snorri.core.resolve import find_draft_matches
-from snorri.core.schemas.draft import ManifestFile, ProposalManifest, is_proposal_id
+from snorri.core.schemas.draft import (
+    EventProposals,
+    ManifestFile,
+    ProposalManifest,
+    is_proposal_id,
+)
 from snorri.core.schemas.entity import slugify
+from snorri.core.schemas.events import EventType, EventValidationError, validate_event_line
+from snorri.core.schemas.seq import SeqOverflowError, next_event_seq
+from snorri.core.ulid import new_ulid
 
 #: proposal directories (relative to the repository root).
 DRAFTS_DIR = Path("drafts")
@@ -55,6 +67,14 @@ class FileDiff:
     action: str
     drifted: bool
     text: str
+
+
+@dataclass(frozen=True)
+class ProposalDiff:
+    """what a whole proposal would change: its files and its proposed events."""
+
+    files: list[FileDiff]
+    events: list[str]
 
 
 def utc_now() -> str:
@@ -162,8 +182,25 @@ def _unified_diff(current: str | None, proposed: str, path: str) -> str:
     return "\n".join(lines)
 
 
-def diff_proposal(root: Path, proposal_id: str) -> list[FileDiff]:
-    """what a proposal would change, per file; `drifted` marks a stale target."""
+def _event_lines(block: EventProposals) -> list[str]:
+    """one human-readable line per proposed event, for the diff."""
+    lines: list[str] = []
+    for event in block.events:
+        detail = ""
+        if event.type is EventType.CLOCK_ADVANCED:
+            detail = f" — position {event.data.get('position')}"
+        elif event.type is EventType.SITUATION_STATUS:
+            detail = f" — status {event.data.get('status')}"
+        provenance = f" ({event.note})" if event.note else ""
+        lines.append(
+            f"event: {event.type.value} → {event.target or '-'}{detail} "
+            f"[session {block.session}, day {block.day if block.day is not None else 'session day'}]{provenance}"
+        )
+    return lines
+
+
+def diff_proposal(root: Path, proposal_id: str) -> ProposalDiff:
+    """what a proposal would change; `drifted` marks a stale file target."""
     manifest = load_manifest(root, proposal_id)
     diffs: list[FileDiff] = []
     for manifest_file in manifest.files:
@@ -180,11 +217,12 @@ def diff_proposal(root: Path, proposal_id: str) -> list[FileDiff]:
                 text=_unified_diff(current, proposed, manifest_file.path),
             )
         )
-    return diffs
+    events = _event_lines(manifest.events) if manifest.events is not None else []
+    return ProposalDiff(files=diffs, events=events)
 
 
 def _verify_all(root: Path, proposal_id: str, manifest: ProposalManifest) -> None:
-    """phase one of accept: every expected hash must still hold; nothing writes."""
+    """phase one of accept, files: every expected hash must still hold; nothing writes."""
     problems: list[str] = []
     for manifest_file in manifest.files:
         target = root / manifest_file.path
@@ -205,6 +243,84 @@ def _verify_all(root: Path, proposal_id: str, manifest: ProposalManifest) -> Non
         )
 
 
+def _verify_events(root: Path, block: EventProposals) -> None:
+    """phase one of accept, events: every proposed event must still be applicable.
+
+    each event is validated against its type contract (via a synthetic log
+    line with the sequence number accepting would give it), its target must
+    still exist in the world, and a clock advance must not regress a clock
+    the gm moved on since drafting (clocks move forward or not at all).
+    """
+    world, issues = load_world(root)
+    if issues:
+        raise DraftError(f"world has issues; run `snorri check` first ({len(issues)})")
+    try:
+        session_events = read_events(root, block.session)
+    except EventLogError as exc:
+        raise DraftError(str(exc)) from exc
+    day = block.day
+    if day is None:
+        if not session_events:
+            raise DraftError(f"session {block.session} has no events to take a day from")
+        day = max(session_events, key=lambda event: event.event_seq).day
+    state = replay(world, all_events(root))
+    used = [event.event_seq for event in session_events]
+    problems: list[str] = []
+    for proposal in block.events:
+        try:
+            seq = next_event_seq(used, block.session, day)
+        except SeqOverflowError as exc:
+            problems.append(str(exc))
+            continue
+        used.append(seq)
+        payload: dict[str, Any] = {
+            "id": new_ulid(),
+            "event_seq": seq,
+            "session": block.session,
+            "day": day,
+            "ts": datetime.now(UTC),
+            "world_time": "",
+            "type": proposal.type.value,
+            "actors": proposal.actors,
+            "target": proposal.target,
+            "data": proposal.data,
+            "present": [],
+            "note": proposal.note,
+        }
+        try:
+            validate_event_line(payload)
+        except EventValidationError as exc:
+            problems.append(f"{proposal.type.value} → {proposal.target or '-'}: {exc}")
+            continue
+        if proposal.target is not None and proposal.target not in world.entities:
+            problems.append(f"{proposal.type.value} → {proposal.target}: the target is not in the world")
+        if proposal.type is EventType.CLOCK_ADVANCED and proposal.target is not None:
+            position = proposal.data.get("position")
+            current = state.clock_position(proposal.target) or 0
+            if isinstance(position, int) and position < current:
+                problems.append(
+                    f"clock regression: {proposal.target} is already at position {current}; "
+                    f"the proposal says {position}"
+                )
+    if problems:
+        raise DraftError("proposal not accepted; nothing was written: " + "; ".join(problems))
+
+
+def _apply_events(root: Path, block: EventProposals) -> None:
+    """phase two of accept, events: append each proposed event, seq derived by append_event."""
+    for proposal in block.events:
+        append_event(
+            root,
+            event_type=proposal.type,
+            target=proposal.target,
+            actors=proposal.actors,
+            data=proposal.data,
+            note=proposal.note,
+            day=block.day,
+            session=block.session,
+        )
+
+
 def _archive(root: Path, proposal_id: str, archive_dir: Path) -> Path:
     source = proposal_dir(root, proposal_id)
     destination = root / archive_dir / proposal_id
@@ -218,18 +334,22 @@ def _archive(root: Path, proposal_id: str, archive_dir: Path) -> Path:
 
 
 def accept_proposal(root: Path, proposal_id: str) -> list[str]:
-    """apply a proposal: verify all hashes, write all files, archive it.
+    """apply a proposal: verify all hashes and events, write all files, append events, archive.
 
-    returns the repo-relative paths written. any hash mismatch aborts before
-    the first write (invariant 4).
+    returns the repo-relative paths written. any hash mismatch, stale event
+    target or clock regression aborts before the first write (invariant 4).
     """
     manifest = load_manifest(root, proposal_id)
     _verify_all(root, proposal_id, manifest)
+    if manifest.events is not None:
+        _verify_events(root, manifest.events)
     for manifest_file in manifest.files:
         content = read_proposed(root, proposal_id, manifest_file)
         target = root / manifest_file.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+    if manifest.events is not None:
+        _apply_events(root, manifest.events)
     _archive(root, proposal_id, ACCEPTED_DIR)
     return [manifest_file.path for manifest_file in manifest.files]
 
@@ -244,25 +364,37 @@ def pending_matches(root: Path, query: str) -> list[str]:
     return find_draft_matches(root, query)
 
 
+@dataclass(frozen=True)
+class ProposalRequest:
+    """what a proposal would stage: its files, warnings and optional event block."""
+
+    files: Sequence[ProposalFile]
+    warnings: Sequence[str] = ()
+    events: EventProposals | None = None
+
+
 def write_proposal(
     root: Path,
     *,
     proposal_id: str,
     kind: str,
-    files: Sequence[ProposalFile],
-    warnings: Sequence[str] = (),
+    request: ProposalRequest,
 ) -> ProposalManifest:
     """write a proposal: full files under `drafts/<id>/` plus its manifest.
 
     each file's action and hashes are derived from the current disk state of
     its target path; the proposal directory mirrors repo-relative paths so
-    accept can copy files straight into place.
+    accept can copy files straight into place. `request.events` is the
+    optional event block (s4.3): accepted events are appended to a session
+    log. a proposal may carry events with no files (an events-only review).
     """
-    if not files:
-        raise DraftError("a proposal needs at least one file")
+    files = request.files
+    if not files and request.events is None:
+        raise DraftError("a proposal needs at least one file or an event block")
     directory = root / DRAFTS_DIR / proposal_id
     if directory.exists():
         raise DraftError(f"proposal {proposal_id!r} already exists")
+    directory.mkdir(parents=True)
     manifest_files: list[ManifestFile] = []
     for proposal_file in files:
         target = root / proposal_file.rel_path
@@ -283,8 +415,9 @@ def write_proposal(
         created=utc_now(),
         kind=kind,
         count=len(files),
-        warnings=list(warnings),
+        warnings=list(request.warnings),
         files=manifest_files,
+        events=request.events,
     )
     (directory / MANIFEST_NAME).write_text(
         yaml.safe_dump(manifest.model_dump(mode="json"), sort_keys=False), encoding="utf-8"
