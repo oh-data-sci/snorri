@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import random
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ValidationError
 from typer.testing import CliRunner
 
 from snorri.cli import app
@@ -23,11 +25,17 @@ from snorri.core.frontmatter import read_document
 from snorri.core.lifecycle import create_entity
 from snorri.core.load import load_world
 from snorri.core.repo import init_repository
+from snorri.core.schemas.entity import Item
 from snorri.core.validate import check_world
 from snorri.model_access import FakeClient, ModelClient
 from snorri.services.generation import (
     MAX_COUNT,
+    CultureDraft,
+    FactionDraft,
     GenerationError,
+    HistoryDraft,
+    ItemDraft,
+    LocationDraft,
     NpcDraft,
     Request,
     ReviewResult,
@@ -50,7 +58,7 @@ def _npc(name: str, **fields: object) -> NpcDraft:  # type: ignore[no-untyped-de
     return NpcDraft(name=name, body=f"{name} of the village, remembered for one true thing.", **fields)  # type: ignore[arg-type]
 
 
-def _client(drafts: list[NpcDraft], issues: list[str] | None = None) -> FakeClient:
+def _client(drafts: Sequence[BaseModel], issues: list[str] | None = None) -> FakeClient:
     return FakeClient({"draft": drafts, "review": [ReviewResult(issues=issues or [])]})
 
 
@@ -87,6 +95,93 @@ def test_npc_generation_happy_path(village: Path) -> None:
     assert check_world(village) == []
     world, _ = load_world(village)
     assert "npc.maren-codline" in world.entities
+
+
+def test_location_generation_nests_under_the_anchor(village: Path) -> None:
+    result = generate(
+        village,
+        Request(kind="location", anchor="tarred-barrel", count=1),
+        _client(
+            [LocationDraft(name="the gull-roost", body="A lean-to of driftwood above the tavern's roof.")]
+        ),
+        rng=random.Random(7),
+    )
+    assert result.files[0].entity_id == "location.the-gull-roost"
+    assert result.files[0].rel_path == "world/locations/the-gull-roost.md"
+    front, _body = _staged(village, result.proposal_id)
+    assert front["parent"] == "location.tarred-barrel"  # linked to what exists
+    assert front["culture"] == "culture.harbourfolk"  # inherited from the anchor
+    accept_proposal(village, result.proposal_id)
+    assert check_world(village) == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "draft", "entity_id", "rel_path"),
+    [
+        (
+            "culture",
+            CultureDraft(name="the salt-kin", body="Folk of the outer isles who greet each other by name."),
+            "culture.the-salt-kin",
+            "world/cultures/the-salt-kin.md",
+        ),
+        (
+            "faction",
+            FactionDraft(
+                name="the rope-makers guild", body="Keep the harbour's rigging honest, for a price."
+            ),
+            "faction.the-rope-makers-guild",
+            "world/factions/the-rope-makers-guild.md",
+        ),
+        (
+            "item",
+            ItemDraft(name="the tide-clock", body="A brass clock that runs on the sea, not the sun."),
+            "item.the-tide-clock",
+            "world/items/the-tide-clock.md",
+        ),
+        (
+            "history",
+            HistoryDraft(
+                name="the great mending",
+                when="nine winters ago",
+                body="The jetty broke; the village rebuilt it together.",
+            ),
+            "history.the-great-mending",
+            "world/history/the-great-mending.md",
+        ),
+    ],
+)
+def test_other_kinds_validate_and_accept(
+    village: Path, kind: str, draft: BaseModel, entity_id: str, rel_path: str
+) -> None:
+    result = generate(village, Request(kind=kind, count=1), _client([draft]), rng=random.Random(8))
+    assert result.files[0].entity_id == entity_id
+    assert result.files[0].rel_path == rel_path
+    accept_proposal(village, result.proposal_id)
+    assert check_world(village) == []
+    world, _ = load_world(village)
+    assert entity_id in world.entities
+
+
+def test_history_draft_keeps_its_date(village: Path) -> None:
+    draft = HistoryDraft(name="the bell-flood", when="one long summer", body="The sea took the bell tower.")
+    result = generate(village, Request(kind="history", count=1), _client([draft]), rng=random.Random(9))
+    front, _body = _staged(village, result.proposal_id)
+    assert front["when"] == "one long summer"
+
+
+def test_item_drafts_never_bring_a_holder(village: Path) -> None:
+    # invariant 6: a unique item starts unheld; the gm assigns one via `update owner`
+    with pytest.raises(ValidationError, match="holder"):
+        ItemDraft.model_validate({"name": "the tide-clock", "body": "x", "holder": "pc.someone"})
+    draft = ItemDraft(name="the tide-clock", body="A brass clock that runs on the sea.")
+    result = generate(village, Request(kind="item", count=1), _client([draft]), rng=random.Random(10))
+    front, _body = _staged(village, result.proposal_id)
+    assert "holder" not in front
+    accept_proposal(village, result.proposal_id)
+    world, _ = load_world(village)
+    item = world.entities["item.the-tide-clock"]
+    assert isinstance(item, Item)
+    assert item.unique is True  # the schema default: drafts never hand items out
 
 
 def test_context_gathers_style_cast_and_seeds(village: Path) -> None:
@@ -197,6 +292,22 @@ def test_cli_new_npc_writes_a_proposal(village: Path, monkeypatch: pytest.Monkey
     assert (village / "drafts" / proposals[0].proposal / "world" / "npcs" / "lune-wharf-full.md").is_file()
     # nothing reached world/ yet: the gm decides (invariant 4)
     assert not (village / "world" / "npcs" / "lune-wharf-full.md").exists()
+
+
+def test_cli_new_location_near_anchor(village: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_client(
+        monkeypatch, _client([LocationDraft(name="the gull-roost", body="A lean-to of driftwood.")])
+    )
+    result = runner.invoke(
+        app, ["new", "location", "--near", "tarred-barrel", "--root", str(village), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["data"]["kind"] == "location"
+    assert payload["data"]["files"] == [
+        {"id": "location.the-gull-roost", "path": "world/locations/the-gull-roost.md"}
+    ]
+    assert not (village / "world" / "locations" / "the-gull-roost.md").exists()
 
 
 def test_cli_new_npc_needs_a_model(village: Path) -> None:

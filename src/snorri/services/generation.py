@@ -36,7 +36,17 @@ from snorri.core.lifecycle import DIR_FOR_TYPE
 from snorri.core.load import LoadedWorld, load_world
 from snorri.core.resolve import resolve_reference
 from snorri.core.schemas.draft import ProposalManifest
-from snorri.core.schemas.entity import Attitude, EntityBase, Npc, slugify
+from snorri.core.schemas.entity import (
+    Attitude,
+    Culture,
+    EntityBase,
+    Faction,
+    History,
+    Item,
+    Location,
+    Npc,
+    slugify,
+)
 from snorri.core.tables import draw_seeds, load_tables
 from snorri.core.validate import id_references
 from snorri.model_access import RETRY_MARKER, ModelCallError, ModelClient
@@ -92,6 +102,41 @@ class NpcDraft(_BaseDraft):
     will_not: str | None = None
 
 
+class LocationDraft(_BaseDraft):
+    """one generated place (prd "field schemas", location row).
+
+    `parent` and `culture` default from the anchor when the draft leaves
+    them open: a place drafted `--near X` nests under X.
+    """
+
+    parent: str | None = None
+    culture: str | None = None
+
+
+class CultureDraft(_BaseDraft):
+    """one generated people and their customs."""
+
+
+class FactionDraft(_BaseDraft):
+    """one generated organised group with goals."""
+
+
+class ItemDraft(_BaseDraft):
+    """one generated thing (prd "field schemas", item row).
+
+    no holder is ever drafted: a unique item starts unheld and the gm hands
+    it out with `snorri update owner` (invariant 6).
+    """
+
+    unique: bool | None = None
+
+
+class HistoryDraft(_BaseDraft):
+    """one generated dated past event (prd "field schemas", history row)."""
+
+    when: str | None = Field(default=None, description="free text, e.g. 'three winters ago'")
+
+
 class ReviewResult(BaseModel):
     """the contradiction review pass (step 5); the gm decides on findings."""
 
@@ -117,6 +162,41 @@ KINDS: dict[str, KindSpec] = {
             "- attitude, when given, is one of hostile, wary, neutral, friendly, devoted\n"
             "- culture, when given, must be an existing culture id from the cast list\n"
             "- wants, fears, voice, quirk and will_not are one sentence of prose each"
+        ),
+    ),
+    "location": KindSpec(
+        LocationDraft,
+        Location,
+        rules=(
+            "- parent, when given, must be an existing location id from the cast list\n"
+            "- culture, when given, must be an existing culture id from the cast list"
+        ),
+    ),
+    "culture": KindSpec(
+        CultureDraft,
+        Culture,
+        rules="- the body carries the customs, dress and greetings of the people",
+    ),
+    "faction": KindSpec(
+        FactionDraft,
+        Faction,
+        rules="- the body carries what the group wants and how it pursues it",
+    ),
+    "item": KindSpec(
+        ItemDraft,
+        Item,
+        rules=(
+            "- unique, when given, is true for a one-of-a-kind thing (the default)\n"
+            "- never draft a holder: the gm assigns one later\n"
+            "- the body carries what the thing looks like and what it is used for"
+        ),
+    ),
+    "history": KindSpec(
+        HistoryDraft,
+        History,
+        rules=(
+            "- when, when given, is free text like 'three winters ago'\n"
+            "- the body carries what happened and why it still matters"
         ),
     ),
 }
@@ -263,16 +343,13 @@ def _frontmatter(
     data: dict[str, Any] = draft.model_dump(mode="json", exclude={"body"}, exclude_none=True)
     if scale is not None:
         data["scale"] = scale
-    if kind == "npc":
-        if anchor_id is not None and "location" not in data:
-            data["location"] = anchor_id
-        culture = data.get("culture")
-        if culture is None and anchor_id is not None:
-            anchor_culture = getattr(world.entities[anchor_id], "culture", None)
-            if isinstance(anchor_culture, str):
-                culture = anchor_culture
-        if culture is not None:
-            data["culture"] = culture
+    anchor_field = {"npc": "location", "location": "parent"}.get(kind)
+    if anchor_id is not None and anchor_field is not None and anchor_field not in data:
+        data[anchor_field] = anchor_id
+    if data.get("culture") is None and anchor_id is not None and kind in ("npc", "location"):
+        anchor_culture = getattr(world.entities[anchor_id], "culture", None)
+        if isinstance(anchor_culture, str):
+            data["culture"] = anchor_culture
     slug = slugify(draft.name)
     return {"id": f"{kind}.{slug}", "type": kind, "name": draft.name, "status": "canon", **data}
 

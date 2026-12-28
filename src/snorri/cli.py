@@ -775,6 +775,71 @@ def new_npc(
     _run_new("npc", anchor=at, count=count, scale=None, root=root, json_out=json_out)
 
 
+@new_app.command("location")
+def new_location(
+    near: str = typer.Option("", "--near", help="location the new place nests under (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate place drafts linked to what exists (writes a proposal only)."""
+    _run_new("location", anchor=near, count=count, scale=None, root=root, json_out=json_out)
+
+
+@new_app.command("culture")
+def new_culture(
+    at: str = typer.Option("", "--at", help="location the culture lives around (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate culture drafts (writes a proposal only)."""
+    _run_new("culture", anchor=at, count=count, scale=None, root=root, json_out=json_out)
+
+
+@new_app.command("faction")
+def new_faction(
+    at: str = typer.Option("", "--at", help="location the faction operates in (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate faction drafts (writes a proposal only)."""
+    _run_new("faction", anchor=at, count=count, scale=None, root=root, json_out=json_out)
+
+
+@new_app.command("item")
+def new_item(
+    at: str = typer.Option("", "--at", help="location the item is associated with (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate item drafts, never with a holder (writes a proposal only)."""
+    _run_new("item", anchor=at, count=count, scale=None, root=root, json_out=json_out)
+
+
+@new_app.command("history")
+def new_history(
+    at: str = typer.Option("", "--at", help="location the past event concerns (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate history drafts (writes a proposal only)."""
+    _run_new("history", anchor=at, count=count, scale=None, root=root, json_out=json_out)
+
+
 @app.command()
 def find(
     query: str = typer.Argument(help="what to look for; names, aliases, tags and prose, typos tolerated."),
