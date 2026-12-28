@@ -13,12 +13,15 @@ session events in an append-only log.
 - **play:** search and show world entities, open and close sessions, and append
   typed updates for visits, meetings, attitudes, learned facts, item custody,
   npc movement, world changes, situation clocks and status, and notes.
+- **generate:** draft npcs, places, cultures, factions, items, histories and
+  situations with a language model, staged as proposals under `drafts/` until
+  you accept them; or improvise a named npc offline from `world/tables/`.
 - **review the record:** view the state derived from canon plus session events.
   events are never edited in place; `undo` appends a retraction.
 
-snorri is in milestone 2 (play). generation, review proposals, the tui, and the
-mcp server are planned, but are not implemented yet. the current cli does not
-require a language model or network access.
+snorri is in milestone 3 (generation and drafts). review proposals, the tui,
+and the mcp server are planned, but are not implemented yet. everything except
+`snorri new` works without a language model or network access.
 
 ## requirements
 
@@ -124,6 +127,26 @@ retraction to the target session log and leaves the original line intact:
 ```bash
 snorri undo 01jexampleeventid --day 12
 ```
+
+## generate and review drafts
+
+generation needs a `[model]` section in `snorri.toml` and the provider's api
+key in the environment. drafts never touch `world/` until you accept them:
+
+```bash
+snorri new npc --at tarred-barrel --count 5   # five npc drafts, one proposal
+snorri new quest --near tarred-barrel --side  # a side situation
+snorri drafts list
+snorri drafts diff 20261228-tarred-barrel-npcs
+snorri drafts accept 20261228-tarred-barrel-npcs
+```
+
+logging against an entity that only exists as a pending draft asks whether
+to promote the proposal to canon, because the players have now seen it.
+`snorri improvise --at harbour` needs no model at all: it draws a name and a
+few traits from `world/tables/` and prints them. see the
+[generation guide](docs/generation.md) for the pipeline, the drafts workflow
+and the model configuration.
 
 ## world files and state
 
