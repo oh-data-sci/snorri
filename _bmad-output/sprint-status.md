@@ -5,9 +5,10 @@
 
 ## current focus
 
-- **milestone:** 2 — play (epic e2): ✅ **complete 2026-12-27, awaiting maintainer review**.
-- **sprint goal:** a scripted mock session replays to the expected state; lookup and logging respond within 200 ms on a 2,000-entity world.
+- **milestone:** 3 — generation and drafts (epic e3): 🔵 **in progress** (s3.1–s3.3 done; s3.4–s3.7 next).
+- **sprint goal:** twenty npcs validate and the gm judges them distinct.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
+- **milestone 2:** ✅ complete 2026-12-27, approved.
 - **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
 
 ## milestone dashboard
@@ -15,8 +16,8 @@
 | milestone | epic | status | done when |
 | --- | --- | --- | --- |
 | 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
-| 2 play | e2 | ✅ done (awaiting review) | mock session replays to expected state ✅ |
-| 3 generation | e3 | ⚪ not started | twenty npcs validate, gm judges distinct |
+| 2 play | e2 | ✅ done | mock session replays to expected state ✅ |
+| 3 generation | e3 | 🔵 in progress | twenty npcs validate, gm judges distinct |
 | 4 review | e4 | ⚪ not started | mock session produces acceptable proposals |
 | 5 tui | e5 | ⚪ not started | one real session run with it |
 | 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
@@ -46,10 +47,21 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | s2.5 | lookup commands | m | ✅ done | `snorri find` over the fts index (retired excluded by default, `--retired` to include) + `snorri show <reference>` with replayed state slice (attitude, location, holder, clock, status, fact knowers); ambiguity exits 2 with candidates |
 | s2.6 | mock session acceptance test | m | ✅ done | `tests/test_acceptance.py`: scripted two-session mock session (visit, met, attitude, learned, took, gave, undo) replays to the expected state; 2,000-entity benchmark — steady state ≤57 ms, cold load ~260 ms (see decisions log) |
 
+## sprint 3 — stories (epic e3)
+
+| story | title | priority | status | notes |
+| --- | --- | --- | --- | --- |
+| s3.1 | model access layer | m | ✅ done | `model_access/`: provider-neutral `ModelClient` protocol, pydantic-ai client (telemetry per call, `ModelCallError` wrapping), `FakeClient` offline double; `[model]` config incl. optional `base_url` (commit `9e22c0e`) |
+| s3.2 | generation pipeline | m | ✅ done | `core/drafts.py` (proposal storage, manifest with sha256 of replaced files, atomic accept, drift abort) + `core/tables.py` + `services/generation.py` six-step pipeline with ≤2 validation retries and a review pass; promote-on-log in `snorri update` (commits `1be51d0`, `607d899`) |
+| s3.3 | npc generation | m | 🟣 review | `snorri new npc --at LOC --count N`; twenty fake-model npcs validate and accept in `tests/test_generation.py`; **manual gate pending:** twenty real-model npcs + gm distinctness judgement (needs the local endpoint's api key) |
+| s3.4 | place/culture/item/history generation | m | ⚪ ready | extend the pipeline's kind registry |
+| s3.5 | situation generation | m | ⚪ ready | `snorri new quest --near LOC --side` |
+| s3.6 | drafts workflow commands | m | ⚪ ready | `snorri drafts list \| diff \| accept \| reject` (core logic already shipped in s3.2) |
+| s3.7 | offline improvisation | s | ⚪ ready | `snorri improvise --at LOC`, no model call |
+
 ## blockers
 
-- none. (review b1–b3 resolved by gm 2026-12-27; see decisions log.)
-- open question worth resolving before packaging: is `snorri` free as a package/command name? (prd open questions)
+- s3.3 manual gate: the local model endpoint (`http://127.0.0.1:8000/v1`) answers 401 "API key required"; need the key (env var) to run the twenty-npc acceptance. fake-model tests need no key.
 
 ## decisions log
 
@@ -85,4 +97,14 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **update dialect shipped (s2.2):** `core/resolve.py` (loose references: id, name, alias, slug, prefix; ambiguity → exit 2 with candidates; unknown names hint at pending drafts) + `services/play.py` (custody forms, party-actor default, unique-item and clock-direction guards) + 11 `snorri update` subcommands. ruff per-file ignores for `cli.py` (PLR0913/PLR0917/B008 — typer signatures are the dialect).
   - **lookup shipped (s2.5):** `snorri find` over the fts index (retired excluded by default, `--retired` to include, per prd "draft semantics"); `snorri show` pairs the entity with its replayed state slice. `resolve_reference` grew `include_retired`.
   - **acceptance benchmark and the load cache (s2.6):** on a 2,000-entity world, `load_world` cost ~230–260 ms per call (pyyaml parsing dominates; pydantic is ~7 ms for 2,000 entities), so every command blew the prd's 200 ms budget on a cold process. implemented the architecture's prescribed mitigation — an **in-process entity cache** in `core/load.py` behind a stat fingerprint (path, mtime_ns, size; the same staleness key the search index uses). files remain the truth: any change re-reads from disk. measured honestly: **cold load ~260 ms (a fresh `snorri` invocation still pays it), steady-state operations ≤57 ms** (find 57, show 16, update 12–17, undo 0.4). the benchmark test asserts steady state < 200 ms and prints the cold number. **flagged for the maintainer:** a one-shot cli invocation on a 2,000-entity world exceeds 200 ms end-to-end; closing that gap needs a faster frontmatter parser (dependency decision) or accepting the miss.
-  - the milestone-1 search-recall limitation ("revisit with the m2 benchmark") is now measured: the bottleneck is file parsing, not search (search ≤57 ms including a full-world sync).
+  - the milestone-1 search-recall limitation ("revisit with the m2 benchmark") is now measured: the bottleneck is file parsing, not search (search ≤57 ms including a full-world sync).- 2026-12-28 (milestone 3 start, gm decisions):
+  - **model provider pinned (gm):** local qwen4 via an openai-compatible endpoint (`mlx-community/Qwen4-35B-A3B-oQ6e-mtp` at `http://127.0.0.1:8000/v1`). `[model]` in `snorri.toml` gains an optional `base_url`; **flagged as a config-format change**. pydantic-ai added to deps per the milestone plan.
+  - **batch generation (gm):** `snorri new npc` grows `--count N` (1..MAX_COUNT) producing one proposal with N drafts.
+  - **s3.7 pulled into this milestone (gm):** `snorri improvise` ships with milestone 3 (offline, no model call).
+  - **promote-on-log semantics (gm):** logging against a pending draft asks "promote and log?"; yes accepts the whole proposal then logs; no keeps it pending. never promotes in `--json` mode (refuses with a hint naming the proposal).
+- 2026-12-28 (milestone 3 build, s3.1–s3.3):
+  - **layering fix:** `services` must not import `pydantic_ai`; the provider wraps `AgentRunError` as the neutral `ModelCallError` (exported from `model_access`) and `generation.py` catches only that.
+  - **fake client semantics (s3.2/s3.3):** `FakeClient` answers strictly in call order — a pipeline retry pops the next scripted output, like a fresh model call — and `rewind` puts answers back at the front of the script. the earlier "repeat the round's output on retry" design made retry-then-fix untestable.
+  - **draft entity facts:** milestone-3 draft schemas exclude `facts`; the gm adds them later via `snorri edit`. documented decision, not a gap.
+  - **validate:** `_id_references` renamed public `id_references` for the pipeline's reference check; `test_drafts.py` helper retyped for pyright (commit `fc161f7`).
+  - **gates:** pytest 314 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
