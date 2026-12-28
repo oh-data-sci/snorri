@@ -18,10 +18,14 @@ session events in an append-only log.
   you accept them; or improvise a named npc offline from `world/tables/`.
 - **review the record:** view the state derived from canon plus session events.
   events are never edited in place; `undo` appends a retraction.
+- **review a session:** `snorri review` recaps the latest session, reports
+  loose ends and thin spots, and proposes attitude-baseline updates and clock
+  advances as one proposal you accept or reject. see the
+  [review guide](docs/review.md).
 
-snorri is in milestone 3 (generation and drafts). review proposals, the tui,
-and the mcp server are planned, but are not implemented yet. everything except
-`snorri new` works without a language model or network access.
+snorri is in milestone 4 (review mode). the tui and the mcp server are
+planned, but are not implemented yet. everything except `snorri new` and the
+recap works without a language model or network access.
 
 ## requirements
 
@@ -147,6 +151,20 @@ to promote the proposal to canon, because the players have now seen it.
 few traits from `world/tables/` and prints them. see the
 [generation guide](docs/generation.md) for the pipeline, the drafts workflow
 and the model configuration.
+
+## review a session
+
+```bash
+snorri review                    # recap, loose ends, and proposals
+snorri drafts diff <proposal>    # every file and event it would change
+snorri drafts accept <proposal>
+```
+
+review recaps the latest session (the only model-backed part; it is skipped
+with a note when no `[model]` is configured), reports open situations and
+thinly described places near where the party is, and proposes attitude-
+baseline updates and clock advances for situations the session neglected.
+everything stages into one proposal — see the [review guide](docs/review.md).
 
 ## world files and state
 

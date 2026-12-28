@@ -5,7 +5,7 @@
 
 ## current focus
 
-- **milestone:** 4 — review mode (epic e4): 🔵 **in progress** (started 2026-12-28 after maintainer approval: "build next milestone").
+- **milestone:** 4 — review mode (epic e4): ✅ **complete, awaiting maintainer review** (done condition met 2026-12-28: a mock session produces acceptable proposals; commits `55e64b4`, `c9ad3d2`, `9e4dceb`, `355f586` + docs).
 - **sprint goal:** a mock session produces acceptable proposals.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
@@ -19,7 +19,7 @@
 | 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
 | 2 play | e2 | ✅ done | mock session replays to expected state ✅ |
 | 3 generation | e3 | ✅ done, approved 2026-12-28 | twenty npcs validate, gm judges distinct ✅ |
-| 4 review | e4 | 🔵 in progress | mock session produces acceptable proposals |
+| 4 review | e4 | ✅ complete, awaiting review | mock session produces acceptable proposals ✅ |
 | 5 tui | e5 | ⚪ not started | one real session run with it |
 | 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
 
@@ -145,3 +145,4 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **milestone 3 approved;** milestone 4 (review mode) started. `AGENTS.md` current-milestone line updated.
   - **manifest format extension approved (gm):** `manifest.yaml` gains an optional `events:` block (session number + proposed `clock_advanced`/`situation_status` events) so clock proposals are first-class accept/reject decisions. accepting appends the events to the session log with recomputed `event_seq`, after verifying every file hash and every event target. additive: old manifests stay valid.
   - **review design (defaults taken where the prd is silent):** `snorri review [--session N]` (default: the highest-numbered session) produces one proposal bundle — recap file (`sessions/NNN/recap.md`, model-drafted), attitude-baseline file updates (code-derived from replay, party-level changes only, idempotent by construction) and clock-event proposals — plus an informational report of loose ends and thin spots. recap is the only part needing a model (quality requirements); with no `[model]` configured it is skipped with a note and everything else still works offline.
+  - **milestone 4 complete 2026-12-28:** done condition met (gate test: a scripted mock session reviews, accepts, replay stays consistent, world valid). docs: `docs/review.md`, README and AGENTS.md updated. stopped for maintainer review.
