@@ -1,0 +1,14 @@
+proposal: 20261228-tarred-barrel-cultures
+created: '2026-12-28T11:37:13+00:00'
+kind: culture
+count: 2
+warnings: []
+files:
+- path: world/cultures/holm-folk.md
+  action: create
+  expected_sha256: null
+  new_sha256: 851f4bfa510d70e0f347b24a04d3c1906a11a04e0f8acb089e833cad1f9d9e83
+- path: world/cultures/klepp-folk.md
+  action: create
+  expected_sha256: null
+  new_sha256: 75fd0dc5eb7db791d4ed118b713be4e171c9313209b9929fabdc31780e32099b

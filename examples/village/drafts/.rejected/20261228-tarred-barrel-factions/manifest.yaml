@@ -1,0 +1,18 @@
+proposal: 20261228-tarred-barrel-factions
+created: '2026-12-28T11:37:58+00:00'
+kind: faction
+count: 3
+warnings: []
+files:
+- path: world/factions/the-ebb.md
+  action: create
+  expected_sha256: null
+  new_sha256: 52d240d8d924d897f1fa342e4228895eb7b1d46b1f074f38a6aa9ef5aa6b24b4
+- path: world/factions/the-salt-court.md
+  action: create
+  expected_sha256: null
+  new_sha256: ec64bf291e0a41a381a0c3246efdf95b4785c3b17d45d433214852489a7bb11d
+- path: world/factions/the-long-pour.md
+  action: create
+  expected_sha256: null
+  new_sha256: 917c0985961802e03cef46365e5fcd0df76b9f3227a5d0ec490926db0d50a55a
