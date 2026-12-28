@@ -5,8 +5,8 @@
 
 ## current focus
 
-- **milestone:** 3 — generation and drafts (epic e3): 🔵 **in progress** (s3.1–s3.7 implemented; s3.3 manual gate — twenty real-model npcs — pending).
-- **sprint goal:** twenty npcs validate and the gm judges them distinct.
+- **milestone:** 3 — generation and drafts (epic e3): 🟣 **complete, awaiting maintainer review** (all stories done; s3.3 manual gate passed 2026-12-28 — twenty real-model npcs validate and the gm judges them distinct).
+- **sprint goal:** twenty npcs validate and the gm judges them distinct. ✅ met.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
 - **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
 | 2 play | e2 | ✅ done | mock session replays to expected state ✅ |
-| 3 generation | e3 | 🔵 in progress | twenty npcs validate, gm judges distinct |
+| 3 generation | e3 | 🟣 done, awaiting review | twenty npcs validate, gm judges distinct ✅ |
 | 4 review | e4 | ⚪ not started | mock session produces acceptable proposals |
 | 5 tui | e5 | ⚪ not started | one real session run with it |
 | 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
@@ -53,7 +53,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | --- | --- | --- | --- | --- |
 | s3.1 | model access layer | m | ✅ done | `model_access/`: provider-neutral `ModelClient` protocol, pydantic-ai client (telemetry per call, `ModelCallError` wrapping), `FakeClient` offline double; `[model]` config incl. optional `base_url` (commit `9e22c0e`) |
 | s3.2 | generation pipeline | m | ✅ done | `core/drafts.py` (proposal storage, manifest with sha256 of replaced files, atomic accept, drift abort) + `core/tables.py` + `services/generation.py` six-step pipeline with ≤2 validation retries and a review pass; promote-on-log in `snorri update` (commits `1be51d0`, `607d899`) |
-| s3.3 | npc generation | m | 🟣 review | `snorri new npc --at LOC --count N`; twenty fake-model npcs validate and accept in `tests/test_generation.py`; **manual gate pending:** twenty real-model npcs + gm distinctness judgement (needs the local endpoint's api key) |
+| s3.3 | npc generation | m | ✅ done | `snorri new npc --at LOC --count N`; twenty fake-model npcs validate and accept in `tests/test_generation.py`. **manual gate passed 2026-12-28:** twenty real-model npcs (local qwen4) validated, accepted atomically, `snorri check` valid, gm judged them distinct (commit `ffbff6f` added batch-awareness after run 1 showed intra-batch name collisions) |
 | s3.4 | place/culture/item/history generation | m | ✅ done | kind registry grows location (anchor defaults parent + culture), culture, faction, item (never a holder, invariant 6) and history (free-text `when`); `snorri new location --near`, `new culture|faction|item|history --at`, each `--count` (commit `e1f60ba`) |
 | s3.5 | situation generation | m | ✅ done | `snorri new quest --near LOC [--side]`; situation schema (conclusions, actors, clues, clock, optional resolutions); scale required; entity rules run in the validation step (commit `96d4c50`) |
 | s3.6 | drafts workflow commands | m | ✅ done | `snorri drafts list \| diff \| accept \| reject` over the s3.2 core; diff marks stale targets; accept verify-then-write-all, drift aborts naming the file; archives under `drafts/.accepted/` / `.rejected/` (commit `4bb355b`) |
@@ -61,7 +61,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 
 ## blockers
 
-- s3.3 manual gate: the local model endpoint (`http://127.0.0.1:8000/v1`) answers 401 "API key required"; need the key (env var) to run the twenty-npc acceptance. fake-model tests need no key.
+- (none — s3.3 manual gate passed 2026-12-28)
 
 ## decisions log
 
@@ -115,3 +115,9 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **drafts workflow (s3.6):** cli-only over the s3.2 core; tests stage proposals with `write_proposal` directly, so the decision workflow is covered without a model.
   - **improvise (s3.7):** offline by design — name from the table sections matching name/given/first/surname/family, ≤3 traits drawn from the remaining sections, `--seed` for reproducibility, prints only. **table parsing fix:** a bullet line is now one item whole, so prose traits with commas survive ("whispers, then suddenly does not"); inline lists still split on commas. `examples/village` gains `world/tables/traits.md` per the prd layout ("names and traits for offline improvising") — a fixture addition, not a format change.
   - **gates:** pytest 342 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
+- 2026-12-28 (s3.3 manual gate — passed):
+  - **run setup (gm):** key supplied via a gitignored `.env` (`OPENAI_API_KEY`, sourced for the run only — no key in `snorri.toml` or the repo). the endpoint serves the model as `Qwen4-35B-A3B-oQ6e-mtp` (no `mlx-community/` prefix); acceptance ran on a scratch copy of `examples/village` in the session temp folder, leaving the fixture's empty `[model]` untouched.
+  - **run 1 (pre-fix):** all twenty drafts validated, accepted, `snorri check` valid — but the drafts never saw each other, so the model leaned on the small village name table: four stens, three runas, four barmen. the review pass caught it (17 warnings: duplicate aliases, conflicting trade claims, a pc-assuming draft, canon want restatements).
+  - **fix (commit `ffbff6f`):** batch-awareness — each staged draft appends a fingerprint line (name + opening sentence) to the batch context, and the prompt rules forbid repeating a name, trade or signature detail from the batch list, and forbid copying a seed or batchmate's wording verbatim. the code-side backstop (id collision fails validation and retries) already existed. test added; gates 343 passed.
+  - **run 2 (post-fix):** twenty drafts, zero failures; all twenty given names distinct, no overlapping trades. accepted atomically, `snorri check` valid. 16 review warnings, all prose-overlap or minor-canon callouts (reused fear/want/quirk across a few files, one stray non-northern character in `npc.jorn-keel`, location-tag mismatches) — surfaced as warnings for the gm, not blocks. **gm judgement: distinct, roles make sense in the setting; gate passed.** small niggles noted (e.g. a possible `ingar-wharf` → `ingvar` rename via `snorri edit`) — post-accept polish, deliberately left as is.
+  - acceptance artifacts live only in the scratch copy; `examples/village` and the fixture `[model]` are unchanged.
