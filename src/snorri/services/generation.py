@@ -45,6 +45,7 @@ from snorri.core.schemas.entity import (
     Item,
     Location,
     Npc,
+    Situation,
     slugify,
 )
 from snorri.core.tables import draw_seeds, load_tables
@@ -137,6 +138,48 @@ class HistoryDraft(_BaseDraft):
     when: str | None = Field(default=None, description="free text, e.g. 'three winters ago'")
 
 
+class SituationActorDraft(BaseModel):
+    """one actor working on a situation and what they want."""
+
+    model_config = {"extra": "forbid"}
+
+    actor: str = Field(description="an existing npc or faction id from the cast list")
+    goal: str = Field(min_length=1, description="one sentence")
+
+
+class ClueDraft(BaseModel):
+    """one piece of evidence for one conclusion, found at one location."""
+
+    model_config = {"extra": "forbid"}
+
+    text: str = Field(min_length=1)
+    conclusion: str = Field(description="slug of one of this situation's conclusions")
+    found_at: str = Field(description="an existing location id where the clue is found")
+
+
+def _no_clues() -> list[ClueDraft]:
+    """an explicitly typed empty list; pyright cannot infer `default_factory=list` here."""
+    return []
+
+
+class SituationDraft(_BaseDraft):
+    """one generated situation: a problem in play, not a script (prd "situations").
+
+    the entity schema enforces the prd's situation rules (unique conclusions,
+    three clues per conclusion at different locations); violations come back
+    as validation errors and the pipeline retries.
+    """
+
+    conclusions: list[str] = Field(
+        min_length=1, description="short lowercase slugs, e.g. 'the-smugglers-route'"
+    )
+    actors: list[SituationActorDraft] = Field(min_length=1)
+    hooks: list[str] = Field(default_factory=list, description="how the situation reaches the party")
+    clues: list[ClueDraft] = Field(default_factory=_no_clues)
+    clock: list[str] = Field(min_length=1, description="ordered steps that happen if nobody intervenes")
+    resolutions: list[str] = Field(default_factory=list, description="optional; never forced")
+
+
 class ReviewResult(BaseModel):
     """the contradiction review pass (step 5); the gm decides on findings."""
 
@@ -197,6 +240,18 @@ KINDS: dict[str, KindSpec] = {
         rules=(
             "- when, when given, is free text like 'three winters ago'\n"
             "- the body carries what happened and why it still matters"
+        ),
+    ),
+    "situation": KindSpec(
+        SituationDraft,
+        Situation,
+        rules=(
+            "- conclusions are short lowercase slugs like 'the-smugglers-route', and are unique\n"
+            "- every conclusion needs at least three clues, found at different locations\n"
+            "- actors reference existing npc or faction ids from the cast list, each with a goal\n"
+            "- every clue names one of the conclusions and an existing location id in found_at\n"
+            "- clock lists, in order, what happens if nobody intervenes\n"
+            "- resolutions are optional and never forced; hooks reach the party, never a named pc"
         ),
     ),
 }
@@ -443,6 +498,8 @@ def generate(
         raise GenerationError(f"unknown kind {request.kind!r}; kinds: {', '.join(sorted(KINDS))}")
     if not 1 <= request.count <= MAX_COUNT:
         raise GenerationError(f"--count must be between 1 and {MAX_COUNT}")
+    if request.kind == "situation" and request.scale not in ("main", "side"):
+        raise GenerationError("a situation needs a scale: main or side (`--side` for a side situation)")
     world, issues = load_world(root)
     if issues:
         raise GenerationError(f"world has issues; run `snorri check` first ({len(issues)})")

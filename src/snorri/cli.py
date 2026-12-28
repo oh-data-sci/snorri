@@ -840,6 +840,22 @@ def new_history(
     _run_new("history", anchor=at, count=count, scale=None, root=root, json_out=json_out)
 
 
+@new_app.command("quest")
+def new_quest(
+    near: str = typer.Option("", "--near", help="location the situation unfolds around (loose reference)."),
+    side: bool = typer.Option(False, "--side", help="generate a side situation instead of a main one."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate situation drafts (writes a proposal only); no resolution is forced."""
+    _run_new(
+        "situation", anchor=near, count=count, scale="side" if side else "main", root=root, json_out=json_out
+    )
+
+
 @app.command()
 def find(
     query: str = typer.Argument(help="what to look for; names, aliases, tags and prose, typos tolerated."),

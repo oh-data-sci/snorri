@@ -25,7 +25,7 @@ from snorri.core.frontmatter import read_document
 from snorri.core.lifecycle import create_entity
 from snorri.core.load import load_world
 from snorri.core.repo import init_repository
-from snorri.core.schemas.entity import Item
+from snorri.core.schemas.entity import Item, Situation
 from snorri.core.validate import check_world
 from snorri.model_access import FakeClient, ModelClient
 from snorri.services.generation import (
@@ -39,6 +39,7 @@ from snorri.services.generation import (
     NpcDraft,
     Request,
     ReviewResult,
+    SituationDraft,
     generate,
 )
 from snorri.services.play import Common, record_update
@@ -182,6 +183,102 @@ def test_item_drafts_never_bring_a_holder(village: Path) -> None:
     item = world.entities["item.the-tide-clock"]
     assert isinstance(item, Item)
     assert item.unique is True  # the schema default: drafts never hand items out
+
+
+def _situation(**overrides: Any) -> SituationDraft:
+    """a valid side-situation draft: one conclusion, three clues, three spots."""
+    data: dict[str, Any] = {
+        "name": "the smugglers' ledger",
+        "body": "Barrel ships keep a ledger of what passes at night.",
+        "conclusions": ["the-smugglers-route"],
+        "actors": [
+            {"actor": "npc.bram-aleson", "goal": "keep the ledger out of the watch's hands"},
+        ],
+        "hooks": ["a sailor asks after a missing barrel"],
+        "clues": [
+            {
+                "text": "fresh tar on the mill door",
+                "conclusion": "the-smugglers-route",
+                "found_at": "location.mill",
+            },
+            {
+                "text": "a mooring rope worn at night tide",
+                "conclusion": "the-smugglers-route",
+                "found_at": "location.harbour",
+            },
+            {
+                "text": "a spilled cask with the wrong stamp",
+                "conclusion": "the-smugglers-route",
+                "found_at": "location.tarred-barrel",
+            },
+        ],
+        "clock": ["a night shipment is planned", "the ledger moves to the mill"],
+    }
+    data.update(overrides)
+    return SituationDraft.model_validate(data)
+
+
+def test_situation_generation_needs_a_scale(village: Path) -> None:
+    with pytest.raises(GenerationError, match="scale"):
+        generate(
+            village,
+            Request(kind="situation", count=1, scale=None),
+            _client([_situation()]),
+            rng=random.Random(11),
+        )
+
+
+def test_situation_generation_carries_scale_and_validates(village: Path) -> None:
+    result = generate(
+        village,
+        Request(kind="situation", anchor="tarred-barrel", count=1, scale="side"),
+        _client([_situation()]),
+        rng=random.Random(12),
+    )
+    assert result.files[0].entity_id == "situation.the-smugglers-ledger"
+    assert result.files[0].rel_path == "world/situations/the-smugglers-ledger.md"
+    front, _body = _staged(village, result.proposal_id)
+    assert front["scale"] == "side"
+    assert front["conclusions"] == ["the-smugglers-route"]
+    assert len(front["actors"]) == 1
+    assert len(front["clues"]) == 3
+    # a situation has no location field: the anchor is context only
+    assert "location" not in front
+    assert "parent" not in front
+    accept_proposal(village, result.proposal_id)
+    assert check_world(village) == []
+    world, _ = load_world(village)
+    situation = world.entities["situation.the-smugglers-ledger"]
+    assert isinstance(situation, Situation)
+    assert situation.scale == "side"
+
+
+def test_situation_bad_clues_exhaust_the_retries(village: Path) -> None:
+    # a clue naming an unknown conclusion fails the schema every time
+    client = _client([_situation(conclusions=["two-routes"]) for _ in range(3)])
+    with pytest.raises(GenerationError, match="gave up after 3 attempts"):
+        generate(
+            village,
+            Request(kind="situation", count=1, scale="side"),
+            client,
+            rng=random.Random(13),
+        )
+    assert list_proposals(village) == []
+
+
+def test_cli_new_quest_side(village: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_client(monkeypatch, _client([_situation()]))
+    result = runner.invoke(
+        app,
+        ["new", "quest", "--near", "tarred-barrel", "--side", "--root", str(village), "--json"],
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["data"]["kind"] == "situation"
+    assert payload["data"]["files"] == [
+        {"id": "situation.the-smugglers-ledger", "path": "world/situations/the-smugglers-ledger.md"}
+    ]
+    assert not (village / "world" / "situations" / "the-smugglers-ledger.md").exists()
 
 
 def test_context_gathers_style_cast_and_seeds(village: Path) -> None:
