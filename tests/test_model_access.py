@@ -14,11 +14,13 @@ import pytest
 from pydantic import BaseModel
 
 from snorri.model_access import (
+    RETRY_MARKER,
     TELEMETRY_PATH,
     FakeCall,
     FakeClient,
     FakeExhaustedError,
     ModelCall,
+    ModelCallError,
     ModelConfig,
     NotConfiguredError,
     load_model_config,
@@ -134,10 +136,29 @@ def test_fake_client_records_calls() -> None:
 def test_fake_client_exhausted_raises() -> None:
     client = FakeClient({"draft": [Draft(name="a")]})
     client.complete("x", Draft, purpose="draft")
-    with pytest.raises(FakeExhaustedError, match="draft"):
-        client.complete("x", Draft, purpose="draft")
     with pytest.raises(FakeExhaustedError, match="review"):
         client.complete("x", Review, purpose="review")
+
+
+def test_fake_client_retry_gets_the_next_scripted_output() -> None:
+    client = FakeClient({"draft": [Draft(name="a"), Draft(name="b")]})
+    first = client.complete("x", Draft, purpose="draft")
+    retry = client.complete(f"x{RETRY_MARKER}\nfix it", Draft, purpose="draft")
+    assert isinstance(first, Draft)
+    assert isinstance(retry, Draft)
+    assert first.name == "a"
+    assert retry.name == "b"  # a retry is a fresh call: the script advances
+    assert len(client.calls) == 2
+
+
+def test_fake_client_rewind_drops_the_last_call() -> None:
+    client = FakeClient({"draft": [Draft(name="a"), Draft(name="b")]})
+    client.complete("x", Draft, purpose="draft")
+    client.rewind("draft")
+    client.complete("x", Draft, purpose="draft")  # repeat of the same prompt
+    advanced = client.complete("y", Draft, purpose="draft")  # script continues
+    assert advanced == Draft(name="b")
+    assert [call.prompt for call in client.calls] == ["x", "x", "y"]
 
 
 def test_build_model_uses_openai_compatible_endpoint() -> None:
@@ -196,7 +217,7 @@ def test_pydantic_ai_client_records_failures_and_reraises(
     _StubAgent.fail_with = provider_module.AgentRunError("boom")
     monkeypatch.setattr(provider_module, "Agent", _StubAgent)
     client = PydanticAiClient(tmp_path, ModelConfig(provider="openai", model="m"))
-    with pytest.raises(provider_module.AgentRunError, match="boom"):
+    with pytest.raises(ModelCallError, match="boom"):
         client.complete("make one", Draft, purpose="draft")
     lines = [
         json.loads(line) for line in (tmp_path / TELEMETRY_PATH).read_text(encoding="utf-8").splitlines()

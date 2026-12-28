@@ -27,6 +27,14 @@ class NotConfiguredError(Exception):
     """`snorri.toml` has no usable `[model]` provider/model."""
 
 
+class ModelCallError(Exception):
+    """a model call failed: provider trouble, timeout or invalid output.
+
+    the neutral face of whatever the provider library raised; services catch
+    this and never import a model library (arch: model access is injected).
+    """
+
+
 @dataclass(frozen=True)
 class ModelConfig:
     """the `[model]` section of `snorri.toml`; keys come from env vars only."""
@@ -123,18 +131,27 @@ class FakeCall:
     prompt: str
 
 
+#: appended to a prompt when retrying a rejected draft (generation pipeline).
+RETRY_MARKER = "\n\nyour previous draft was rejected:"
+
+
 class FakeClient:
     """a deterministic, offline model double (arch §3.3).
 
-    scripted outputs are keyed by purpose and returned in call order; every
-    call is recorded for assertions. the fake never touches the network and
-    writes no telemetry.
+    scripted outputs are keyed by purpose and returned strictly in call
+    order: every call pops the next output, so a pipeline retry — a new
+    prompt built from an earlier one plus the retry marker — is answered
+    by the next scripted output, exactly like a fresh model call. every
+    call is recorded for assertions, and `rewind` puts answers back so a
+    test can replay them. the fake never touches the network and writes no
+    telemetry.
     """
 
     def __init__(self, script: Mapping[str, Sequence[BaseModel]]) -> None:
         self._script: dict[str, list[BaseModel]] = {
             purpose: list(outputs) for purpose, outputs in script.items()
         }
+        self._history: dict[str, list[tuple[FakeCall, BaseModel]]] = {purpose: [] for purpose in script}
         self.calls: list[FakeCall] = []
 
     def complete(
@@ -146,8 +163,27 @@ class FakeClient:
         purpose: str = "",
     ) -> BaseModel:
         """return the next scripted output for *purpose*; record the call."""
-        self.calls.append(FakeCall(purpose=purpose, system=system, prompt=prompt))
-        remaining = self._script.get(purpose)
-        if not remaining:
+        call = FakeCall(purpose=purpose, system=system, prompt=prompt)
+        self.calls.append(call)
+        script = self._script.setdefault(purpose, [])
+        if not script:
             raise FakeExhaustedError(f"no scripted output left for purpose {purpose!r}")
-        return remaining.pop(0)
+        output = script.pop(0)
+        self._history.setdefault(purpose, []).append((call, output))
+        return output
+
+    def rewind(self, purpose: str = "", calls: int = 1) -> None:
+        """drop the last *calls* answers for *purpose* (all when empty).
+
+        the dropped answers go back to the front of the script in the order
+        they were given, so a replayed prompt is answered again — for
+        example a rejected draft whose retry then gets the next answer. the
+        recorded calls stay: they are what tests assert on.
+        """
+        for key in [purpose] if purpose else list(self._history):
+            history = self._history.setdefault(key, [])
+            recent = history[-calls:]
+            if not recent:
+                continue
+            del history[-len(recent) :]
+            self._script.setdefault(key, [])[:0] = [output for _call, output in reversed(recent)]

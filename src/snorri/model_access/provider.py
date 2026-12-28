@@ -24,7 +24,7 @@ from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from snorri.model_access import ModelCall, ModelConfig, append_call, utc_now
+from snorri.model_access import ModelCall, ModelCallError, ModelConfig, append_call, utc_now
 
 
 def build_model(config: ModelConfig) -> OpenAIChatModel | str:
@@ -88,7 +88,7 @@ class PydanticAiClient:
                     duration_ms=int((time.perf_counter() - started) * 1000),
                 ),
             )
-            raise
+            raise ModelCallError(str(exc)) from exc
         append_call(
             self._root,
             ModelCall(

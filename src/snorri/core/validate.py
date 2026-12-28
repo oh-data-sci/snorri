@@ -17,7 +17,7 @@ from snorri.core.load import Issue, LoadedWorld, load_world
 from snorri.core.schemas.entity import EntityBase, Item, Location, Npc, Situation
 
 
-def _id_references(entity: EntityBase) -> Iterator[tuple[str, str]]:  # noqa: PLR0912  # a linear per-type dispatcher
+def id_references(entity: EntityBase) -> Iterator[tuple[str, str]]:  # noqa: PLR0912  # a linear per-type dispatcher
     """every (field, id) the entity points at; existence is checked by the caller."""
     if isinstance(entity, Location):
         if entity.parent is not None:
@@ -87,7 +87,7 @@ def _check_references(world: LoadedWorld) -> list[Issue]:
     issues: list[Issue] = []
     for entity_id, entity in world.entities.items():
         path = world.sources[entity_id].relative_to(world.root)
-        for field, target in _id_references(entity):
+        for field, target in id_references(entity):
             if target not in world.entities:
                 issues.append(Issue("broken_reference", path, entity_id, f"{field}: {target} does not exist"))
         for link in entity.links:

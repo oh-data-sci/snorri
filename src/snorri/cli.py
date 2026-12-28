@@ -13,7 +13,9 @@ from typing import Annotated, Any
 
 import typer
 import yaml
+from click.exceptions import Abort as ClickAbort
 
+from snorri.core.drafts import DraftError, accept_proposal
 from snorri.core.events import (
     DamagedEventLogError,
     EventLogError,
@@ -30,6 +32,9 @@ from snorri.core.schemas.events import EventValidationError
 from snorri.core.schemas.seq import SeqOverflowError
 from snorri.core.search import SearchIndex
 from snorri.core.validate import check_world
+from snorri.model_access import ModelClient, NotConfiguredError, load_model_config
+from snorri.model_access.provider import PydanticAiClient
+from snorri.services.generation import MAX_COUNT, GenerationError, Request, generate
 from snorri.services.lookup import find_entities, show_entity
 from snorri.services.play import Common, PlayError, record_update
 
@@ -40,6 +45,12 @@ app.add_typer(session_app, name="session")
 
 update_app = typer.Typer(add_completion=False, help="log one event per aspect: `snorri update <aspect>`.")
 app.add_typer(update_app, name="update")
+
+new_app = typer.Typer(
+    add_completion=False,
+    help="generate draft entities with the model; nothing becomes canon until `snorri drafts accept`.",
+)
+app.add_typer(new_app, name="new")
 
 _ROOT_HELP = "path to the world repository (default: discovered from the working directory)."
 
@@ -342,6 +353,18 @@ RootOpt = Annotated[Path | None, typer.Option("--root", help=_ROOT_HELP)]
 JsonOpt = Annotated[bool, typer.Option("--json", help="machine-readable output.")]
 
 
+def _confirm_promotion(proposal_id: str) -> bool:
+    """ask whether a pending draft should become canon so the event can log.
+
+    the players have now seen the entity, so snorri asks to promote it (prd
+    "generation"); a no, an abort or a non-interactive run keeps the refusal.
+    """
+    try:
+        return typer.confirm(f"promote proposal {proposal_id} to canon and log?", default=False)
+    except (typer.Abort, ClickAbort):
+        return False
+
+
 def _run_update(
     aspect: str,
     refs: dict[str, Any],
@@ -357,23 +380,46 @@ def _run_update(
     common = Common(day=day, world_time=world_time, present=tuple(present or ()), note=note)
     try:
         world_root = _resolve_root(root)
-        event = record_update(world_root, aspect, refs, common)
-    except AmbiguousReferenceError as exc:
-        _emit(json_out=json_out, ok=False, message=str(exc), code="ambiguous_name", candidates=exc.candidates)
-        raise typer.Exit(code=2) from exc
-    except DamagedEventLogError as exc:
-        _emit(json_out=json_out, ok=False, message=str(exc), code="world_error")
-        raise typer.Exit(code=3) from exc
-    except (
-        LifecycleError,
-        UnknownReferenceError,
-        PlayError,
-        EventValidationError,
-        EventLogError,
-        SeqOverflowError,
-    ) as exc:
+    except LifecycleError as exc:
         _emit(json_out=json_out, ok=False, message=str(exc))
         raise typer.Exit(code=1) from exc
+    may_promote = not json_out
+    while True:
+        try:
+            event = record_update(world_root, aspect, refs, common)
+            break
+        except AmbiguousReferenceError as exc:
+            _emit(
+                json_out=json_out,
+                ok=False,
+                message=str(exc),
+                code="ambiguous_name",
+                candidates=exc.candidates,
+            )
+            raise typer.Exit(code=2) from exc
+        except DamagedEventLogError as exc:
+            _emit(json_out=json_out, ok=False, message=str(exc), code="world_error")
+            raise typer.Exit(code=3) from exc
+        except UnknownReferenceError as exc:
+            if may_promote and len(exc.drafts) == 1 and _confirm_promotion(exc.drafts[0]):
+                try:
+                    accept_proposal(world_root, exc.drafts[0])
+                except DraftError as draft_exc:
+                    _emit(json_out=json_out, ok=False, message=str(draft_exc))
+                    raise typer.Exit(code=1) from draft_exc
+                may_promote = False
+                continue
+            _emit(json_out=json_out, ok=False, message=str(exc))
+            raise typer.Exit(code=1) from exc
+        except (
+            LifecycleError,
+            PlayError,
+            EventValidationError,
+            EventLogError,
+            SeqOverflowError,
+        ) as exc:
+            _emit(json_out=json_out, ok=False, message=str(exc))
+            raise typer.Exit(code=1) from exc
     _emit(
         json_out=json_out,
         ok=True,
@@ -657,6 +703,76 @@ def update_note(
         root=root,
         json_out=json_out,
     )
+
+
+def _generation_client(world_root: Path) -> ModelClient:
+    """build the real model client from `snorri.toml` `[model]`.
+
+    the only place the cli touches a model library; tests monkeypatch this
+    to inject a scripted fake.
+    """
+    world, _issues = load_world(world_root)
+    return PydanticAiClient(world_root, load_model_config(world.config))
+
+
+def _run_new(
+    kind: str,
+    *,
+    anchor: str,
+    count: int,
+    scale: str | None,
+    root: Path | None,
+    json_out: bool,
+) -> None:
+    """run one generation and report the proposal honestly."""
+    try:
+        world_root = _resolve_root(root)
+        client = _generation_client(world_root)
+        result = generate(
+            world_root,
+            Request(kind=kind, anchor=anchor or None, count=count, scale=scale),
+            client,
+        )
+    except AmbiguousReferenceError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc), code="ambiguous_name", candidates=exc.candidates)
+        raise typer.Exit(code=2) from exc
+    except (UnknownReferenceError, GenerationError, NotConfiguredError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    message = (
+        f"proposal {result.proposal_id}: {len(result.files)} draft file(s) staged in "
+        f"drafts/{result.proposal_id}/"
+    )
+    if result.failures:
+        message += f"; {len(result.failures)} draft(s) rejected: {'; '.join(result.failures)}"
+    if result.warnings:
+        message += f"; {len(result.warnings)} review warning(s): {'; '.join(result.warnings)}"
+    message += " — review with `snorri drafts diff`, then `snorri drafts accept`"
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={
+            "proposal": result.proposal_id,
+            "kind": kind,
+            "files": [{"id": generated.entity_id, "path": generated.rel_path} for generated in result.files],
+            "failures": result.failures,
+            "warnings": result.warnings,
+        },
+        message=message,
+    )
+
+
+@new_app.command("npc")
+def new_npc(
+    at: str = typer.Option("", "--at", help="location the npc belongs to (loose reference)."),
+    count: int = typer.Option(
+        1, "--count", help=f"how many drafts to produce (1..{MAX_COUNT}), into one proposal."
+    ),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """generate npc drafts fitting a location (writes a proposal only)."""
+    _run_new("npc", anchor=at, count=count, scale=None, root=root, json_out=json_out)
 
 
 @app.command()
