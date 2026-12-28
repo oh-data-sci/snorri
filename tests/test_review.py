@@ -1,4 +1,4 @@
-"""tests for `snorri review` (stories s4.1, s4.2, s4.4).
+"""tests for `snorri review` (stories s4.1-s4.4, the milestone-4 gate).
 
 run against a copy of the sample village with a fake model: offline and
 deterministic. the recap is the only model-backed part; everything else is
@@ -24,10 +24,11 @@ from snorri.core.drafts import (
     new_proposal_id,
     write_proposal,
 )
-from snorri.core.events import end_session, read_events, retract_event, start_session
+from snorri.core.events import all_events, end_session, read_events, retract_event, start_session
 from snorri.core.load import load_world
 from snorri.core.replay import replay
 from snorri.core.schemas.draft import EventProposal, EventProposals
+from snorri.core.schemas.entity import Npc
 from snorri.core.schemas.events import EventType
 from snorri.core.validate import check_world
 from snorri.model_access import FakeClient, ModelCallError
@@ -413,6 +414,131 @@ def test_review_proposal_carries_recap_and_events(village: Path) -> None:
     world, _ = load_world(village)
     assert replay(world, logged).clock_position("situation.smuggling") == 1
     assert check_world(village) == []
+
+
+# -- attitude baselines (s4.4) -------------------------------------------------------------------
+
+
+def _turn_bram(village: Path, toward: str = "party", to: str = "friendly") -> None:
+    _scripted_session(village)
+    record_update(
+        village,
+        "attitude",
+        {"npc": "bram", "toward": toward, "to": to, "why": "the party paid their debts"},
+        Common(),
+    )
+
+
+def test_a_party_attitude_change_proposes_a_baseline_update(village: Path) -> None:
+    _turn_bram(village)
+
+    result = review_session(village, client=None)
+
+    assert result.proposal_id is not None
+    assert result.attitude_files == ["world/npcs/bram-aleson.md"]
+    manifest = result.manifest
+    assert manifest is not None
+    staged = (village / "drafts" / result.proposal_id / "world" / "npcs" / "bram-aleson.md").read_text(
+        encoding="utf-8"
+    )
+    assert "attitude: friendly" in staged
+    # the prose body and the unknown-to-schema fields survive the round trip
+    assert "counts coins twice" in staged
+    assert "facts:" in staged
+
+
+def test_accepting_the_baseline_leaves_replay_unchanged(village: Path) -> None:
+    _turn_bram(village)
+
+    result = review_session(village, client=None)
+    assert result.proposal_id is not None
+    accept_proposal(village, result.proposal_id)
+
+    logged = all_events(village)
+    world, _ = load_world(village)
+    state = replay(world, logged)
+    # the baseline now says friendly; replay resolves the same as before
+    bram = world.entities["npc.bram-aleson"]
+    assert isinstance(bram, Npc)
+    assert bram.attitude == "friendly"
+    assert state.attitude_of("npc.bram-aleson") == "friendly"
+    assert check_world(village) == []
+
+
+def test_the_baseline_proposal_is_idempotent(village: Path) -> None:
+    _turn_bram(village)
+
+    first = review_session(village, client=None)
+    assert first.proposal_id is not None
+    accept_proposal(village, first.proposal_id)
+
+    second = review_session(village, client=None)
+    # the baseline matches the replayed value and the clock already moved:
+    # there is nothing left to propose
+    assert second.proposal_id is None
+    assert second.attitude_files == []
+
+
+def test_a_per_pc_attitude_change_never_touches_the_baseline(village: Path) -> None:
+    _turn_bram(village, toward="asa", to="devoted")
+
+    result = review_session(village, client=None)
+
+    assert result.attitude_files == []
+
+
+def test_a_retracted_attitude_change_proposes_nothing(village: Path) -> None:
+    _turn_bram(village)
+    logged = read_events(village, 1)
+    change = next(event for event in logged if event.type is EventType.ATTITUDE_CHANGED)
+    retract_event(village, change.id)
+
+    result = review_session(village, client=None)
+
+    assert result.attitude_files == []
+
+
+# -- the milestone-4 gate: a mock session produces acceptable proposals --------------------------
+
+
+def test_milestone_4_a_mock_session_produces_acceptable_proposals(village: Path) -> None:
+    """the done condition: a scripted session reviews, accepts, and the world stays valid."""
+    start_session(village, day=1)
+    record_update(village, "visit", {"location": "tarred-barrel"}, Common())
+    record_update(village, "meet", {"npc": "bram", "summary": "haggled over an old debt"}, Common())
+    record_update(
+        village,
+        "attitude",
+        {"npc": "bram", "toward": "party", "to": "friendly", "why": "paid"},
+        Common(),
+    )
+    record_update(village, "knowledge", {"pcs": ("asa",), "fact": "cellar-smuggling"}, Common())
+    record_update(village, "owner", {"item": "silver-key", "to": "asa"}, Common())
+    record_update(village, "clock", {"situation": "smuggling", "to": 1}, Common())
+
+    client = FakeClient({"recap": [RECAP]})
+    result = review_session(village, client=client)
+    assert result.proposal_id is not None
+    assert result.recap_path == "sessions/001/recap.md"
+    assert result.attitude_files == ["world/npcs/bram-aleson.md"]
+    assert len(result.event_proposals) == 0  # the session advanced the clock itself
+
+    accept_proposal(village, result.proposal_id)
+
+    # the recap is on disk, the baseline moved, the world still validates
+    assert (village / "sessions" / "001" / "recap.md").is_file()
+    world, _ = load_world(village)
+    bram = world.entities["npc.bram-aleson"]
+    assert isinstance(bram, Npc)
+    assert bram.attitude == "friendly"
+    state = replay(world, all_events(village))
+    assert state.attitude_of("npc.bram-aleson") == "friendly"
+    assert state.knows("fact.cellar-smuggling", "pc.asa")
+    assert state.holder_of("item.silver-key") == "pc.asa"
+    assert check_world(village) == []
+    # and a second review of the same session has nothing left to propose
+    again = review_session(village, client=None)
+    assert again.proposal_id is None
 
 
 # -- the cli ------------------------------------------------------------------------------

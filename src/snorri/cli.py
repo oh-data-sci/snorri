@@ -46,7 +46,7 @@ from snorri.services.generation import MAX_COUNT, GenerationError, Request, gene
 from snorri.services.improvise import ImproviseError, improvise_npc
 from snorri.services.lookup import find_entities, show_entity
 from snorri.services.play import Common, PlayError, record_update
-from snorri.services.review import ReviewError, review_session
+from snorri.services.review import ReviewError, ReviewResult, review_session
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
 
@@ -1011,6 +1011,40 @@ def _review_client(world_root: Path) -> ModelClient | None:
     return PydanticAiClient(world_root, config)
 
 
+def _print_review(result: ReviewResult) -> None:
+    """the human-readable review report: what happened and what review proposes."""
+    typer.echo(f"session {result.session:03d} — {result.events} event(s), day {result.day}")
+    if result.recap_path:
+        typer.echo(f"recap: staged as {result.recap_path}")
+    open_ends = [thread for thread in result.threads if thread.kind == "open-situation"]
+    thin = [thread for thread in result.threads if thread.kind == "thin-spot"]
+    if open_ends:
+        typer.echo("loose ends:")
+        for thread in open_ends:
+            typer.echo(f"  - {thread.text}")
+    if thin:
+        typer.echo("thin spots:")
+        for thread in thin:
+            typer.echo(f"  - {thread.text}")
+    if result.event_proposals:
+        typer.echo("clock proposals:")
+        for proposal in result.event_proposals:
+            typer.echo(f"  - {proposal.target} → clock position {proposal.data.get('position')}")
+    if result.attitude_files:
+        typer.echo("attitude baselines:")
+        for path in result.attitude_files:
+            typer.echo(f"  - {path}")
+    for warning in result.warnings:
+        typer.echo(f"note: {warning}")
+    if result.proposal_id:
+        typer.echo(
+            f"proposal {result.proposal_id} staged — review with `snorri drafts diff`, "
+            "then `snorri drafts accept`"
+        )
+    else:
+        typer.echo("nothing to propose")
+
+
 @app.command()
 def review(
     session: int = typer.Option(None, "--session", help="session number to review (default: the latest)."),
@@ -1043,35 +1077,11 @@ def review(
                     {"type": proposal.type.value, "target": proposal.target, "data": proposal.data}
                     for proposal in result.event_proposals
                 ],
+                "attitude_files": result.attitude_files,
             },
         )
         return
-    typer.echo(f"session {result.session:03d} — {result.events} event(s), day {result.day}")
-    if result.recap_path:
-        typer.echo(f"recap: staged as {result.recap_path}")
-    open_ends = [thread for thread in result.threads if thread.kind == "open-situation"]
-    thin = [thread for thread in result.threads if thread.kind == "thin-spot"]
-    if open_ends:
-        typer.echo("loose ends:")
-        for thread in open_ends:
-            typer.echo(f"  - {thread.text}")
-    if thin:
-        typer.echo("thin spots:")
-        for thread in thin:
-            typer.echo(f"  - {thread.text}")
-    if result.event_proposals:
-        typer.echo("clock proposals:")
-        for proposal in result.event_proposals:
-            typer.echo(f"  - {proposal.target} → clock position {proposal.data.get('position')}")
-    for warning in result.warnings:
-        typer.echo(f"note: {warning}")
-    if result.proposal_id:
-        typer.echo(
-            f"proposal {result.proposal_id} staged — review with `snorri drafts diff`, "
-            "then `snorri drafts accept`"
-        )
-    else:
-        typer.echo("nothing to propose")
+    _print_review(result)
 
 
 @app.command()

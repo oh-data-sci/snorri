@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from snorri.core.drafts import ProposalFile, ProposalRequest, new_proposal_id, write_proposal
 from snorri.core.events import Event, all_events, read_events, session_numbers
+from snorri.core.frontmatter import dumps_document, read_document
 from snorri.core.load import LoadedWorld, load_world
 from snorri.core.replay import WorldState, replay
 from snorri.core.schemas.draft import EventProposal, EventProposals, ProposalManifest
@@ -78,6 +79,11 @@ def _no_event_proposals() -> list[EventProposal]:
     return []
 
 
+def _no_attitude_files() -> list[str]:
+    """an explicitly typed empty list; pyright cannot infer `default_factory=list` here."""
+    return []
+
+
 @dataclass(frozen=True)
 class ReviewResult:
     """what one `snorri review` run produced."""
@@ -91,6 +97,7 @@ class ReviewResult:
     warnings: list[str]
     threads: list[Thread] = field(default_factory=_no_threads)
     event_proposals: list[EventProposal] = field(default_factory=_no_event_proposals)
+    attitude_files: list[str] = field(default_factory=_no_attitude_files)
 
 
 # -- the session ------------------------------------------------------------------------
@@ -299,6 +306,46 @@ def _clock_proposals(
     return proposals, notes
 
 
+# -- attitude baselines (prd "current state") -------------------------------------------------
+
+
+def _attitude_files(world: LoadedWorld, state: WorldState, events: list[Event]) -> list[ProposalFile]:
+    """propose a baseline update for every npc the session turned (party-level only).
+
+    the prd's one exception to "replay never writes back": at the end of a
+    session review proposes each affected npc's `attitude` baseline at its
+    final replayed party value. per-pc changes never touch the baseline. an
+    accepted baseline equal to the replayed result leaves the outcome
+    unchanged, so nothing is counted twice — and re-reviewing is idempotent:
+    once the baseline matches, there is nothing left to propose.
+    """
+    touched = {
+        event.target
+        for event in events
+        if event.type is EventType.ATTITUDE_CHANGED and event.target is not None
+    }
+    files: list[ProposalFile] = []
+    for entity_id in sorted(touched):
+        entity = world.entities.get(entity_id)
+        if not isinstance(entity, Npc) or entity.status is not EntityStatus.CANON:
+            continue
+        attitude = state.attitudes.get(entity_id)
+        if attitude is None or attitude.party is None:
+            continue  # only party-level changes; per-pc values stay events
+        if attitude.party == entity.attitude:
+            continue  # the baseline already says so: nothing to propose
+        path = world.sources[entity_id]
+        front, body = read_document(path)
+        front["attitude"] = attitude.party.value
+        files.append(
+            ProposalFile(
+                rel_path=str(path.relative_to(world.root)),
+                content=dumps_document(front, body),
+            )
+        )
+    return files
+
+
 # -- the run ------------------------------------------------------------------------------
 
 
@@ -323,6 +370,8 @@ def review_session(
     warnings.extend(clock_notes)
 
     staged: list[ProposalFile] = []
+    attitude_files = _attitude_files(world, state, events)
+    staged.extend(attitude_files)
     recap = _recap(client, world, number, events, warnings)
     if recap is not None:
         staged.append(recap)
@@ -351,4 +400,5 @@ def review_session(
         warnings=warnings,
         threads=threads,
         event_proposals=event_proposals,
+        attitude_files=[proposed.rel_path for proposed in attitude_files],
     )
