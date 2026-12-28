@@ -19,10 +19,29 @@ base_url = "http://127.0.0.1:8000/v1"            # optional: OpenAI-compatible e
 ```
 
 api keys come from the provider's environment variables only — never from
-files or `snorri.toml`. with `base_url` set, generation routes at that
-OpenAI-compatible endpoint (for example a local mlx server); without it,
-the provider string `provider:model` is used. every call records model,
-token count and duration to `.snorri/telemetry.jsonl` (disposable state).
+files or `snorri.toml`. without `base_url`, the provider string
+`provider:model` is routed at the matching provider, which reads its key
+from the environment:
+
+```bash
+export OPENAI_API_KEY=sk-...        # provider = "openai"
+export ANTHROPIC_API_KEY=sk-ant-... # provider = "anthropic"
+export GEMINI_API_KEY=...           # provider = "google"
+```
+
+with `base_url` set, generation routes at that OpenAI-compatible endpoint
+(for example a local mlx server) and needs no api key at all — the provider
+library sends a placeholder when the endpoint is local:
+
+```toml
+[model]
+model = "mlx-community/Qwen4-35B-A3B-oQ6e-mtp"
+base_url = "http://127.0.0.1:8000/v1"
+```
+
+every call records model, token count and duration to
+`.snorri/telemetry.jsonl` (disposable state; one json line per call, with
+`ok`, `error`, `input_tokens`, `output_tokens` and `duration_ms`).
 `snorri new` refuses with a hint when `[model]` is incomplete. everything
 else in snorri — including `snorri improvise` — works offline.
 
@@ -43,7 +62,7 @@ snorri new quest --near tarred-barrel --side # side situation
 `--at`/`--near` is a loose reference (id, name, alias or slug) resolved
 against canon locations; it anchors the draft (an npc's `location`, a
 place's `parent`, an inherited `culture`) and focuses the context.
-`--count` batches 1..20 drafts into one proposal; a draft that fails
+`--count` batches 1..50 drafts into one proposal; a draft that fails
 validation after its retries is reported and skipped, the rest proceed.
 
 each run follows one pipeline:

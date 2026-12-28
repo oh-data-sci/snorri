@@ -19,8 +19,9 @@ the sample village in `examples/village/` (the tavern *tarred barrel*, the innke
    mistakes are corrected with `snorri undo`, which appends a retraction.
 4. **names are matched loosely.** you can use an id (`npc.bram-aleson`), a name
    (`bram aleson`, `Bram`), an alias or a slug (`bram-aleson`). exact matches
-   win; anything ambiguous makes snorri ask, or fail with a list of candidates
-   when there is no terminal to ask with.
+   win; anything ambiguous is refused with a list of candidates and exit code
+   2 — snorri never guesses. the one interactive question snorri asks is the
+   promote-on-log confirmation (see the [generation guide](generation.md)).
 5. **the world files are the truth.** the update log is append-only and the
    current state is replayed from it on top of canon; you never edit the log by
    hand and snorri never writes replayed values back into entity files.
@@ -120,7 +121,7 @@ $ snorri update owner --item silver-key
 error: the owner aspect needs --to (took), --from --to (gave) or --from (dropped)
 
 $ snorri update owner --item silver-key --from asa --to asa
-error: --from and --to name the same pc; an item cannot be given to its giver
+error: --from and --to name the same entity; an item cannot be given to its holder
 ```
 
 **unique items are guarded.** an item marked `unique: true` has at most one
@@ -233,6 +234,26 @@ failure:
 
 exit codes: `0` ok, `1` user error (bad name, invalid input), `2` ambiguity (the
 payload carries `candidates`), `3` validation or world error.
+
+two shapes deviate from or extend that envelope:
+
+- `snorri check --json` on an invalid world adds an `issues` array of
+  formatted rule messages to the error object:
+
+  ```json
+  {"ok": false, "error": {"code": "validation", "message": "1 issue(s)", "issues": ["schema: world/npcs/x.md (npc.x): ..."]}}
+  ```
+
+- `snorri undo` and `snorri show` carry richer success payloads:
+
+  ```json
+  {"ok": true, "data": {"id": "01jac3h8f4...", "retracts": "01jac2k9e1...", "session": 3, "day": 12}}
+  {"ok": true, "data": {"id": "npc.bram-aleson", "type": "npc", "name": "bram aleson", "...": "...", "state": {"attitude": {"baseline": "wary", "party": "friendly", "per_pc": {}}, "location": "location.tarred-barrel"}}}
+  ```
+
+a full catalogue of error codes and exit codes for scripting is in
+[errors.md](errors.md); `find` and `show` are covered in
+[editing-the-world.md](editing-the-world.md).
 
 ## a whole session, end to end
 
