@@ -15,7 +15,13 @@ import typer
 import yaml
 from click.exceptions import Abort as ClickAbort
 
-from snorri.core.drafts import DraftError, accept_proposal
+from snorri.core.drafts import (
+    DraftError,
+    accept_proposal,
+    diff_proposal,
+    list_proposals,
+    reject_proposal,
+)
 from snorri.core.events import (
     DamagedEventLogError,
     EventLogError,
@@ -51,6 +57,12 @@ new_app = typer.Typer(
     help="generate draft entities with the model; nothing becomes canon until `snorri drafts accept`.",
 )
 app.add_typer(new_app, name="new")
+
+drafts_app = typer.Typer(
+    add_completion=False,
+    help="review and decide on draft proposals: `snorri drafts list | diff | accept | reject`.",
+)
+app.add_typer(drafts_app, name="drafts")
 
 _ROOT_HELP = "path to the world repository (default: discovered from the working directory)."
 
@@ -853,6 +865,116 @@ def new_quest(
     """generate situation drafts (writes a proposal only); no resolution is forced."""
     _run_new(
         "situation", anchor=near, count=count, scale="side" if side else "main", root=root, json_out=json_out
+    )
+
+
+@drafts_app.command("list")
+def drafts_list(
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """list pending proposals, oldest first."""
+    try:
+        world_root = _resolve_root(root)
+        manifests = list_proposals(world_root)
+    except (DraftError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        _emit(
+            json_out=True,
+            ok=True,
+            data=[
+                {
+                    "id": manifest.proposal,
+                    "kind": manifest.kind,
+                    "count": manifest.count,
+                    "created": manifest.created,
+                    "warnings": manifest.warnings,
+                    "files": [proposed.path for proposed in manifest.files],
+                }
+                for manifest in manifests
+            ],
+        )
+        return
+    if not manifests:
+        typer.echo("no pending proposals")
+        return
+    for manifest in manifests:
+        notes = f"  ({len(manifest.warnings)} review warning(s))" if manifest.warnings else ""
+        typer.echo(f"{manifest.proposal}  {manifest.kind} x{manifest.count}  {manifest.created}{notes}")
+        for proposed in manifest.files:
+            typer.echo(f"    {proposed.path}")
+
+
+@drafts_app.command("diff")
+def drafts_diff(
+    proposal_id: str = typer.Argument(help="the proposal id, from `snorri drafts list`."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """show what a proposal would change, file by file; marks stale targets."""
+    try:
+        world_root = _resolve_root(root)
+        diffs = diff_proposal(world_root, proposal_id)
+    except (DraftError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        _emit(
+            json_out=True,
+            ok=True,
+            data=[
+                {"path": diff.path, "action": diff.action, "drifted": diff.drifted, "diff": diff.text}
+                for diff in diffs
+            ],
+        )
+        return
+    for diff in diffs:
+        stale = "  [STALE: target changed since drafting]" if diff.drifted else ""
+        typer.echo(f"--- {diff.action}: {diff.path}{stale}")
+        typer.echo(diff.text)
+
+
+@drafts_app.command("accept")
+def drafts_accept(
+    proposal_id: str = typer.Argument(help="the proposal id, from `snorri drafts list`."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """apply a proposal: verify every hash, write every file, archive it."""
+    try:
+        world_root = _resolve_root(root)
+        written = accept_proposal(world_root, proposal_id)
+    except (DraftError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={"written": written},
+        message=f"accepted {proposal_id}: {len(written)} file(s) written",
+    )
+
+
+@drafts_app.command("reject")
+def drafts_reject(
+    proposal_id: str = typer.Argument(help="the proposal id, from `snorri drafts list`."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """archive a proposal under `drafts/.rejected/`; nothing reaches `world/`."""
+    try:
+        world_root = _resolve_root(root)
+        archived = reject_proposal(world_root, proposal_id)
+    except (DraftError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    _emit(
+        json_out=json_out,
+        ok=True,
+        data={"archived": str(archived.relative_to(world_root))},
+        message=f"rejected {proposal_id}",
     )
 
 
