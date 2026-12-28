@@ -10,7 +10,7 @@ Do not add rules, stats, dice, media, maps, graphics, a web app, multi-user edit
 
 ## Milestone
 
-**3. Generation and drafts — complete, awaiting maintainer review.** All stories s3.1–s3.7 are implemented and the done condition is met (twenty real-model NPCs validate and the GM judges them distinct, 2026-12-28). Do not start milestone 4 until the maintainer approves. Change this status only when the maintainer approves moving on.
+**4. Review mode — in progress.** Milestone 3 was approved by the maintainer on 2026-12-28 ("build next milestone"). Build only this milestone and stop for maintainer review when its done condition is met. Change this status only when the maintainer approves moving on.
 
 | # | Milestone | Done when |
 |---|---|---|

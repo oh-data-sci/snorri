@@ -45,6 +45,7 @@ from snorri.services.generation import MAX_COUNT, GenerationError, Request, gene
 from snorri.services.improvise import ImproviseError, improvise_npc
 from snorri.services.lookup import find_entities, show_entity
 from snorri.services.play import Common, PlayError, record_update
+from snorri.services.review import ReviewError, review_session
 
 app = typer.Typer(add_completion=False, help="snorri — the lore keeper.")
 
@@ -978,6 +979,62 @@ def drafts_reject(
         data={"archived": str(archived.relative_to(world_root))},
         message=f"rejected {proposal_id}",
     )
+
+
+def _review_client(world_root: Path) -> ModelClient | None:
+    """the model client for review, or None when `[model]` is unset.
+
+    the recap is the one part of review that needs a model (quality
+    requirements); everything else works offline, so a missing config skips
+    the recap with a note instead of failing the run.
+    """
+    world, _issues = load_world(world_root)
+    try:
+        config = load_model_config(world.config)
+    except NotConfiguredError:
+        return None
+    return PydanticAiClient(world_root, config)
+
+
+@app.command()
+def review(
+    session: int = typer.Option(None, "--session", help="session number to review (default: the latest)."),
+    root: RootOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """post-session review: recap, loose ends, clocks and proposals."""
+    try:
+        world_root = _resolve_root(root)
+        result = review_session(world_root, session=session, client=_review_client(world_root))
+    except (ReviewError, LifecycleError) as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    if json_out:
+        _emit(
+            json_out=True,
+            ok=True,
+            data={
+                "session": result.session,
+                "day": result.day,
+                "events": result.events,
+                "recap": result.recap_path,
+                "proposal": result.proposal_id,
+                "warnings": result.warnings,
+            },
+        )
+        return
+    typer.echo(f"session {result.session:03d} — {result.events} event(s), day {result.day}")
+    if result.recap_path:
+        typer.echo(f"recap: staged as {result.recap_path}")
+    for warning in result.warnings:
+        typer.echo(f"note: {warning}")
+    if result.proposal_id:
+        typer.echo(
+            f"proposal {result.proposal_id} staged — review with `snorri drafts diff`, "
+            "then `snorri drafts accept`"
+        )
+    else:
+        typer.echo("nothing to propose")
 
 
 @app.command()

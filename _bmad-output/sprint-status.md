@@ -5,10 +5,11 @@
 
 ## current focus
 
-- **milestone:** 3 — generation and drafts (epic e3): 🟣 **complete, awaiting maintainer review** (all stories done; s3.3 manual gate passed 2026-12-28 — twenty real-model npcs validate and the gm judges them distinct).
-- **sprint goal:** twenty npcs validate and the gm judges them distinct. ✅ met.
+- **milestone:** 4 — review mode (epic e4): 🔵 **in progress** (started 2026-12-28 after maintainer approval: "build next milestone").
+- **sprint goal:** a mock session produces acceptable proposals.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
+- **milestone 3:** ✅ complete 2026-12-28, approved ("build next milestone").
 - **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
 
 ## milestone dashboard
@@ -17,8 +18,8 @@
 | --- | --- | --- | --- |
 | 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
 | 2 play | e2 | ✅ done | mock session replays to expected state ✅ |
-| 3 generation | e3 | 🟣 done, awaiting review | twenty npcs validate, gm judges distinct ✅ |
-| 4 review | e4 | ⚪ not started | mock session produces acceptable proposals |
+| 3 generation | e3 | ✅ done, approved 2026-12-28 | twenty npcs validate, gm judges distinct ✅ |
+| 4 review | e4 | 🔵 in progress | mock session produces acceptable proposals |
 | 5 tui | e5 | ⚪ not started | one real session run with it |
 | 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
 
@@ -58,6 +59,16 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | s3.5 | situation generation | m | ✅ done | `snorri new quest --near LOC [--side]`; situation schema (conclusions, actors, clues, clock, optional resolutions); scale required; entity rules run in the validation step (commit `96d4c50`) |
 | s3.6 | drafts workflow commands | m | ✅ done | `snorri drafts list \| diff \| accept \| reject` over the s3.2 core; diff marks stale targets; accept verify-then-write-all, drift aborts naming the file; archives under `drafts/.accepted/` / `.rejected/` (commit `4bb355b`) |
 | s3.7 | offline improvisation | s | ✅ done | `snorri improvise [--at LOC] [--seed N]`: name from name sections, ≤3 traits from the rest, prints only; tables: a bullet line is one item whole (comma fix); village gains `world/tables/traits.md` (commit `4954016`) |
+
+## sprint 4 — stories (epic e4)
+
+| story | title | priority | status | notes |
+| --- | --- | --- | --- | --- |
+| s4.1 | recap drafting | m | ⚪ ready | `snorri review` drafts a recap from the session log into `sessions/NNN/recap.md` (r1); model-backed, staged as a proposal file |
+| s4.2 | loose ends and thin spots | s | ⚪ ready | open situations + thinly described entities near where the party is heading (r2); computed in code, report output |
+| s4.3 | clock proposals | s | ⚪ ready | proposed `clock_advanced` for neglected situations (r3) via an optional `events:` block in the proposal manifest (gm-approved format extension, 2026-12-28); accept appends to the session log |
+| s4.4 | proposal diffs and attitude baselines | m | ⚪ ready | end-of-session attitude-baseline proposals (prd "current state"); diffs cover files and events (r4); **acceptance: a mock session produces acceptable proposals** |
+| s4.5 | session sheet and contradiction check | s | ⏸ deferred | w6/w7 stretch; not in the milestone-4 deliverable line ("recap, loose ends, clocks, diffs") — deferred per prd "s should follow"; noted for the tui milestone |
 
 ## blockers
 
@@ -130,3 +141,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **generated:** 2 cultures + 3 factions via `snorri new culture|faction --at tarred-barrel --count N` (scratch world; fixture `[model]` untouched). zero pipeline failures, zero review-pass warnings — but the manual gm-consistency read found what the review pass missed: `the-long-pour` names a phantom npc ("vet barman") and reuses the overused "greets every soul as friend" quirk; `the-ebb` collides with maren-ebbard's alias root ("ebb-wife") and near-verbatim signature line; `holm-folk` has an "andgutted" typo; question-motif and carving-motif repeat across the batch. **review-pass improvement noted for a later milestone: verify named persons in draft prose against the cast list.**
   - **gm decision: accept the four good ones, delete the rest.** cultures proposal accepted atomically (holm-folk, klepp-folk). the factions proposal is all-or-nothing in the cli, so the two good drafts (the-ebb, the-salt-court) were installed as direct gm canon writes (targets were new files; no drift possible) and the whole factions bundle — including the-long-pour — was rejected and archived under `drafts/.rejected/`. `snorri check` valid; fixture now 3 cultures, 3 factions.
   - **cli note:** partial acceptance of a multi-file proposal is not supported; this gm decision needed a manual install. per-file accept/reject (or `--only`) is a candidate improvement, not started.
+- 2026-12-28 (milestone 4 start, gm decisions):
+  - **milestone 3 approved;** milestone 4 (review mode) started. `AGENTS.md` current-milestone line updated.
+  - **manifest format extension approved (gm):** `manifest.yaml` gains an optional `events:` block (session number + proposed `clock_advanced`/`situation_status` events) so clock proposals are first-class accept/reject decisions. accepting appends the events to the session log with recomputed `event_seq`, after verifying every file hash and every event target. additive: old manifests stay valid.
+  - **review design (defaults taken where the prd is silent):** `snorri review [--session N]` (default: the highest-numbered session) produces one proposal bundle — recap file (`sessions/NNN/recap.md`, model-drafted), attitude-baseline file updates (code-derived from replay, party-level changes only, idempotent by construction) and clock-event proposals — plus an informational report of loose ends and thin spots. recap is the only part needing a model (quality requirements); with no `[model]` configured it is skipped with a note and everything else still works offline.
