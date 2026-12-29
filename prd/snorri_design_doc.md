@@ -2,6 +2,8 @@
 
 draft 0.4
 
+> note (2026-12-29): milestone-5 (tui) decisions, approved by the maintainer: (1) editing happens in an in-app editor modal, not `$editor` — a textual app cannot hand the terminal to an external process; the core's frontmatter round-trip keeps prose and unknown fields intact and the id never changes. (2) the play screen's command bar accepts the cli's logging dialect (`update <aspect> ...`, `session start|end`, `undo <id>`, `show <query>`) parsed into the existing service calls. (3) the entry point is `snorri tui`; the import-linter layer contract makes `snorri.cli` the launcher layer above `snorri.tui` and `snorri.mcp`. guide: `docs/tui.md`.
+>
 > draft 0.4 (2026-12-27): replaces the ad-hoc logging commands with the `update <aspect>` dialect (gm decision): one `update` verb, a fixed aspect vocabulary, every value a named option, no free-text positionals anywhere except `undo <event-id>`. a human-readable guide with examples lives in `docs/command-dialect.md`.
 >
 > draft 0.3 (2026-12-27): folds in the review decisions of the same day (seq assignment, per-type event schemas, draft semantics, conclusion slugs, cli contracts) and the party decisions (roster format; the world never depends on player characters). this file is the source of truth (AGENTS.md); `_bmad-output/prd.md` mirrors it.
@@ -316,7 +318,7 @@ entity values are matched loosely (id, name, alias or slug). an ambiguous name p
 
 ### terminal interface
 
-- **prep:** browse the world, request generation, edit in `$editor`, build the session sheet.
+- **prep:** browse the world, request generation, edit in the in-app editor (decided 2026-12-29; the prd's `$editor` cannot take over a textual terminal), build the session sheet.
 - **play:** one search and command bar, the current location with who and what is there, and a running log.
 - **review:** recap, loose ends, clocks and the proposal queue.
 

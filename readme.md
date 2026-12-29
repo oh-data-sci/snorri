@@ -22,10 +22,13 @@ session events in an append-only log.
   loose ends and thin spots, and proposes attitude-baseline updates and clock
   advances as one proposal you accept or reject. see the
   [review guide](docs/review.md).
+- **run a session at the table:** `snorri tui` opens the prep, play and
+  review screens in your terminal, with the same logging dialect as the cli.
+  see the [tui guide](docs/tui.md).
 
-snorri is in milestone 4 (review mode). the tui and the mcp server are
-planned, but are not implemented yet. everything except `snorri new` and the
-recap works without a language model or network access.
+snorri is in milestone 5 (the tui). the mcp server is planned, but is not
+implemented yet. everything except `snorri new` and the recap works without a
+language model or network access.
 
 new here? the [walkthrough](docs/walkthrough.md) runs a first session end to
 end against the sample village, and [docs/README.md](docs/README.md) maps

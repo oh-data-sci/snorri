@@ -1206,6 +1206,22 @@ def show(
             typer.echo(f"  {key}: {value}")
 
 
+@app.command()
+def tui(
+    root: RootOpt = None,
+) -> None:
+    """the terminal interface: prep, play and review screens (milestone 5)."""
+    try:
+        world_root = _resolve_root(root)
+    except LifecycleError as exc:
+        _emit(json_out=False, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    # textual is imported only when the tui starts: the cli stays fast for scripting
+    from snorri.tui.app import run_tui  # noqa: PLC0415
+
+    run_tui(world_root)
+
+
 def main() -> None:
     """console-script entry point."""
     app()

@@ -24,6 +24,7 @@ dependencies = [
     "pydantic>=2.9",
     "pyyaml>=6",
     "pydantic-ai>=2.84.0",
+    "textual>=8.2.8",
 ]
 
 [project.urls]
@@ -109,8 +110,11 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Dependencies point inward"
 type = "layers"
+# the cli is the launcher layer: `snorri tui` starts the terminal interface,
+# so it may import the other front ends; everything else still points inward.
 layers = [
-  "snorri.cli | (snorri.tui) | (snorri.mcp)",
+  "snorri.cli",
+  "(snorri.tui) | (snorri.mcp)",
   "(snorri.services)",
   "snorri.core",
 ]

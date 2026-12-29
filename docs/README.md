@@ -15,6 +15,7 @@ derived state. the [readme](../readme.md) is the overview; this is the map.
 | [command-dialect.md](command-dialect.md) | logging at the table: `session`, every `update` aspect, `undo`, json and exit codes |
 | [generation.md](generation.md) | model configuration, `snorri new`, the drafts workflow, offline `improvise` |
 | [review.md](review.md) | post-session review: recap, loose ends, thin spots, proposed baselines and clocks |
+| [tui.md](tui.md) | `snorri tui`: the prep, play and review tabs and the command bar |
 | [errors.md](errors.md) | exit codes and error messages, for scripting |
 
 the prd (`prd/snorri_design_doc.md`) is the source of truth for behavior and

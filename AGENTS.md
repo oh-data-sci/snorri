@@ -4,13 +4,13 @@ Snorri is a local, terminal-based lore keeper for tabletop RPG game masters. The
 
 ## Requirements and scope
 
-`prd/snorri_design_doc.md` is the source of truth for requirements, schemas, behavior, and the build plan. Read the relevant sections before work. If it is silent, contradictory, or conflicts with this file, ask rather than guess. `docs/command-dialect.md` explains the current logging CLI with examples; `docs/generation.md` explains generation, drafts and model configuration; `docs/review.md` explains review mode.
+`prd/snorri_design_doc.md` is the source of truth for requirements, schemas, behavior, and the build plan. Read the relevant sections before work. If it is silent, contradictory, or conflicts with this file, ask rather than guess. `docs/command-dialect.md` explains the current logging CLI with examples; `docs/generation.md` explains generation, drafts and model configuration; `docs/review.md` explains review mode; `docs/tui.md` explains the terminal interface.
 
 Do not add rules, stats, dice, media, maps, graphics, a web app, multi-user editing, cloud hosting, or a server other than the planned milestone 6 MCP server.
 
 ## Milestone
 
-**4. Review mode — complete, awaiting maintainer review** (done condition met 2026-12-28: a mock session produces acceptable proposals). Milestone 3 was approved by the maintainer on 2026-12-28 ("build next milestone"). Build only this milestone and stop for maintainer review when its done condition is met. Change this status only when the maintainer approves moving on.
+**5. TUI — built, awaiting maintainer review.** The done condition is "one real session is run with it", which only the maintainer can perform; the build is complete and tested headless. Milestone 4 was approved by the maintainer on 2026-12-29 ("implement the next milestone"). Build only this milestone and stop for maintainer review when its done condition is met. Change this status only when the maintainer approves moving on.
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -44,8 +44,9 @@ The shipped CLI includes:
 - Lookup: `find` and `show`.
 - Generation: `new npc|location|culture|faction|item|history|quest` (model-backed, proposal-only), `drafts list|diff|accept|reject`, and `improvise` (offline). Guide: `docs/generation.md`.
 - Review: `review [--session N]` — recap (model-backed, skipped with a note when `[model]` is unset), loose ends and thin spots report, attitude-baseline and clock proposals staged as one `review` proposal. The manifest's optional `events:` block carries proposed events; accept verifies targets and clock-forward before appending. Guide: `docs/review.md`.
+- TUI: `snorri tui [--root PATH]` — one textual app with prep, play and review tabs over the same services. The play screen's command bar speaks the CLI dialect; the prep screen browses, edits files in an in-app editor, improvises, requests generation and builds the session sheet; the review screen runs review and works the proposal queue. Guide: `docs/tui.md`.
 
-The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. TUI and MCP are not implemented yet; do not add them before their milestones.
+The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. MCP is not implemented yet; do not add it before its milestone.
 
 CLI contract: commands accept `--json`; exit codes are 0 for success, 1 for user error, 2 for ambiguity, and 3 for validation/world error. JSON success is `{"ok": true, "data": ...}`; errors use `{"ok": false, "error": {"code": ..., "message": ..., "candidates": [...]}}` when candidates apply.
 
@@ -57,8 +58,8 @@ Dependencies point inward: front ends call services, services call core. `core` 
 src/snorri/
   core/       schemas, repository, events, replay, search, validation, roles
   services/   prep, play, review, generation
-  cli.py      Typer CLI
-  tui/        milestone 5
+  cli.py      Typer CLI; launcher for the front ends
+  tui/        terminal interface (textual)
   mcp/        milestone 6
 tests/
 examples/village/  sample world and test fixture
