@@ -31,7 +31,7 @@ BUDGET_SECONDS = 0.2
 @pytest.fixture
 def village(tmp_path: Path) -> Path:
     copy = tmp_path / "village"
-    shutil.copytree(VILLAGE, copy)
+    shutil.copytree(VILLAGE, copy, ignore=shutil.ignore_patterns("sessions", "drafts", ".snorri"))
     return copy
 
 

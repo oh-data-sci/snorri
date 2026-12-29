@@ -2,6 +2,8 @@
 
 draft 0.4
 
+> note (2026-12-29, polish after the first live tui session): maintainer feedback from playing the sample village, all addressed: (1) the command bar's tab completes the word being typed — commands, aspects, options, and values (world names, the attitude words, `party`, recent event ids for `undo`) — up/down recall submitted lines, including refused ones, so a mistyped command is edited not retyped, and a live hint line under the bar shows the syntax and the completions. (2) npc, location and culture generation rules now demand committed surface detail: an npc's looks and voice, what a place looks like and what is heard and smelled there, what a culture's people typically look like.
+>
 > note (2026-12-29): milestone-5 (tui) decisions, approved by the maintainer: (1) editing happens in an in-app editor modal, not `$editor` — a textual app cannot hand the terminal to an external process; the core's frontmatter round-trip keeps prose and unknown fields intact and the id never changes. (2) the play screen's command bar accepts the cli's logging dialect (`update <aspect> ...`, `session start|end`, `undo <id>`, `show <query>`) parsed into the existing service calls. (3) the entry point is `snorri tui`; the import-linter layer contract makes `snorri.cli` the launcher layer above `snorri.tui` and `snorri.mcp`. guide: `docs/tui.md`.
 >
 > draft 0.4 (2026-12-27): replaces the ad-hoc logging commands with the `update <aspect>` dialect (gm decision): one `update` verb, a fixed aspect vocabulary, every value a named option, no free-text positionals anywhere except `undo <event-id>`. a human-readable guide with examples lives in `docs/command-dialect.md`.

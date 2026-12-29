@@ -22,7 +22,7 @@ VILLAGE = Path(__file__).resolve().parents[1] / "examples" / "village"
 def village(tmp_path: Path) -> Path:
     # work on a copy: the index must never write into the fixture itself.
     copy = tmp_path / "village"
-    shutil.copytree(VILLAGE, copy)
+    shutil.copytree(VILLAGE, copy, ignore=shutil.ignore_patterns("sessions", "drafts", ".snorri"))
     return copy
 
 

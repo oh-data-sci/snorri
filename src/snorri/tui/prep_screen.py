@@ -88,7 +88,10 @@ class PrepScreen(SnorriScreen):
 
     @on(DataTable.RowSelected, "#prep-entities")
     def chosen(self, event: DataTable.RowSelected) -> None:
-        self._selected = str(event.row_key)
+        key = event.row_key.value
+        if key is None:
+            return
+        self._selected = key
         try:
             view = show_entity(self._root, self._selected)
         except (UnknownReferenceError, AmbiguousReferenceError) as exc:

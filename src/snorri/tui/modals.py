@@ -75,7 +75,8 @@ class SearchModal(ModalScreen[str | None]):
 
     @on(DataTable.RowSelected, "#search-results")
     def chosen(self, event: DataTable.RowSelected) -> None:
-        self.dismiss(str(event.row_key))
+        # row_key is a RowKey wrapper, not a str — str() would hand on the object repr
+        self.dismiss(event.row_key.value)
 
     def action_close(self) -> None:
         self.dismiss(None)

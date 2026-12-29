@@ -11,12 +11,18 @@ import pytest
 
 from snorri.services.play import Common
 from snorri.tui.dialect import (
+    ASPECTS,
+    COMMAND_NAMES,
+    DEFAULT_HINT,
     DialectError,
     SessionEndCommand,
     SessionStartCommand,
     ShowCommand,
     UndoCommand,
     UpdateCommand,
+    Vocabulary,
+    completions,
+    hint_for,
     parse_command,
 )
 
@@ -153,3 +159,81 @@ def test_unknown_command() -> None:
 def test_unbalanced_quotes() -> None:
     with pytest.raises(DialectError, match="cannot parse"):
         parse_command('show "unclosed')
+
+
+# -- completions and hints ----------------------------------------------------------
+
+
+def test_completions_of_an_empty_line_are_the_commands() -> None:
+    assert completions("") == list(COMMAND_NAMES)
+    assert completions("upd") == ["update"]
+
+
+def test_completions_of_an_aspect() -> None:
+    assert completions("update vis") == ["visit"]
+    assert len(completions("update ")) == len(ASPECTS)
+
+
+def test_completions_of_an_aspect_are_its_options() -> None:
+    assert completions("update visit ") == [
+        "--day",
+        "--location",
+        "--note",
+        "--present",
+        "--with",
+        "--world-time",
+    ]
+    assert completions("update visit --l") == ["--location"]
+
+
+def test_completions_complete_option_values_from_the_vocabulary() -> None:
+    vocabulary = Vocabulary(by_type={"location": ["the tarred barrel", "harbour"]})
+    assert completions("update visit --location ", vocabulary) == ["harbour", "the tarred barrel"]
+
+
+def test_completions_ignore_an_opening_quote_when_matching() -> None:
+    vocabulary = Vocabulary(by_type={"location": ["the tarred barrel"]})
+    assert completions('update visit --location "the', vocabulary) == ["the tarred barrel"]
+
+
+def test_completions_of_an_undirected_value() -> None:
+    vocabulary = Vocabulary(by_type={"pc": ["asa"], "npc": ["bram"]})
+    assert completions("update attitude --to ", vocabulary) == [
+        "hostile",
+        "wary",
+        "neutral",
+        "friendly",
+        "devoted",
+    ]
+    assert completions("update attitude --toward ", vocabulary) == ["party", "asa"]
+    assert completions("update position --to ", vocabulary) == []  # no location known
+
+
+def test_completions_of_undo_are_recent_event_ids() -> None:
+    vocabulary = Vocabulary(event_ids=["ev-2", "ev-1"])
+    assert completions("undo ", vocabulary) == ["ev-2", "ev-1"]
+    assert completions("undo ev-", vocabulary) == ["ev-2", "ev-1"]
+    assert completions("undo --day ", vocabulary) == []  # a number, not a word
+
+
+def test_completions_of_session() -> None:
+    assert completions("session ") == ["start", "end"]
+    assert completions("session start ") == ["--day"]
+
+
+def test_completions_of_show_are_none() -> None:
+    assert completions("show ") == []  # a free query: nothing to complete
+
+
+def test_hint_of_an_empty_line_lists_the_commands() -> None:
+    hint = hint_for("")
+    for word in ("show", "update", "session", "undo", "tab"):
+        assert word in hint
+
+
+def test_hint_of_an_update_shows_its_options() -> None:
+    assert "--location" in hint_for("update visit ")
+    assert "no aspect" in hint_for("update brew ")
+    assert "session" in hint_for("session start")
+    assert "event-id" in hint_for("undo ")
+    assert hint_for("brew ale") == DEFAULT_HINT  # unknown head: the reminder again

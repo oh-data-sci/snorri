@@ -12,6 +12,7 @@ from pathlib import Path
 
 from textual import on
 from textual.app import ComposeResult
+from textual.events import Key
 from textual.widgets import Input, RichLog, Static
 
 from snorri.core.events import (
@@ -42,7 +43,11 @@ from snorri.tui.dialect import (
     ShowCommand,
     UndoCommand,
     UpdateCommand,
+    Vocabulary,
+    completions,
+    hint_for,
     parse_command,
+    partial_token,
 )
 from snorri.tui.modals import SearchModal, TextModal
 from snorri.tui.screens_base import SnorriScreen
@@ -53,6 +58,10 @@ class PlayScreen(SnorriScreen):
 
     def __init__(self, root: Path) -> None:
         self._root = root
+        # the command bar's recall buffer: every submitted line, mistyped ones too
+        self._history: list[str] = []
+        self._history_at: int | None = None
+        self._history_stash = ""
         super().__init__()
 
     def compose(self) -> ComposeResult:
@@ -60,9 +69,11 @@ class PlayScreen(SnorriScreen):
         yield RichLog(id="log", markup=False, wrap=True)
         yield Input(placeholder="find — name, alias, tag or text", id="search")
         yield Input(placeholder="command — update visit --location tarred-barrel", id="command")
+        yield Static("", id="hint", markup=False)
 
     def on_mount(self) -> None:
         self.refresh_world()
+        self._update_hint("")
         # widgets do not auto-focus; the command bar is where a session starts
         self.query_one("#command", Input).focus()
 
@@ -130,12 +141,114 @@ class PlayScreen(SnorriScreen):
 
     # -- the command bar ----------------------------------------------------------------
 
+    @on(Key)
+    def command_key(self, event: Key) -> None:
+        """tab completes; up and down walk the history instead of moving a cursor.
+
+        key events carry no widget, so the guard is the focus: only the command
+        bar speaks this dialect, the search bar keeps the stock keys.
+        """
+        if self.screen.focused is not self.query_one("#command", Input):
+            return
+        if event.key == "tab":
+            event.stop()  # stop the app from treating tab as focus-next
+            self._complete()
+        elif event.key == "up":
+            event.stop()
+            self._history_step(-1)
+        elif event.key == "down":
+            event.stop()
+            self._history_step(1)
+
+    @on(Input.Changed, "#command")
+    def command_changed(self, event: Input.Changed) -> None:
+        self._update_hint(event.value)
+
+    def _vocabulary(self) -> Vocabulary:
+        """the world's names and the session's event ids, for value completion."""
+        world, _issues = load_world(self._root)
+        by_type: dict[str, list[str]] = {}
+        for entity in world.entities.values():
+            # EntityBase has no `type` attribute; the id carries it: "npc.x" → "npc"
+            type_name = entity.id.split(".", 1)[0]
+            by_type.setdefault(type_name, []).append(entity.name)
+        event_ids: list[str] = []
+        numbers = session_numbers(self._root)
+        if numbers:
+            try:
+                events = read_events(self._root, numbers[-1])
+            except EventLogError:
+                events = []
+            event_ids = [event.id for event in reversed(events[-20:])]
+        return Vocabulary(
+            by_type={kind: sorted(names) for kind, names in by_type.items()},
+            event_ids=event_ids,
+        )
+
+    def _update_hint(self, text: str) -> None:
+        """the always-visible reminder: usage for what is typed, then completions."""
+        line = hint_for(text)
+        candidates = completions(text, self._vocabulary())
+        if candidates:
+            shown = ", ".join(candidates[:8]) + ("…" if len(candidates) > 8 else "")
+            line += f"   tab: {shown}"
+        self.query_one("#hint", Static).update(line)
+
+    def _complete(self) -> None:
+        """tab: insert the one completion, or list the candidates in the hint."""
+        command = self.query_one("#command", Input)
+        text = command.value
+        typed = partial_token(text)
+        candidates = completions(text, self._vocabulary())
+        if len(candidates) == 1:
+            candidate = candidates[0]
+            insert = f'"{candidate}"' if any(character.isspace() for character in candidate) else candidate
+            prefix = text[: len(text) - len(typed)]
+            if prefix + insert != text:
+                command.value = prefix + insert + " "
+            self._update_hint(command.value)
+        else:
+            if len(candidates) > 1:
+                self.notify("tab: " + ", ".join(candidates[:10]), title="command bar")
+            self._update_hint(text)
+
+    def _remember(self, text: str) -> None:
+        self._history_at = None
+        self._history_stash = ""
+        if self._history and self._history[-1] == text:
+            return
+        self._history.append(text)
+
+    def _history_step(self, direction: int) -> None:
+        """up: the previous line (the new draft is stashed); down: back towards it."""
+        if not self._history:
+            return
+        command = self.query_one("#command", Input)
+        if direction < 0:
+            if self._history_at is None:
+                self._history_stash = command.value
+                self._history_at = len(self._history) - 1
+            else:
+                self._history_at = max(0, self._history_at - 1)
+            command.value = self._history[self._history_at]
+        else:
+            if self._history_at is None:
+                return
+            self._history_at += 1
+            if self._history_at >= len(self._history):
+                self._history_at = None
+                command.value = self._history_stash
+            else:
+                command.value = self._history[self._history_at]
+        self._update_hint(command.value)
+
     @on(Input.Submitted, "#command")
     def run_command(self, event: Input.Submitted) -> None:
         text = event.input.value.strip()
         event.input.clear()
         if not text:
             return
+        self._remember(text)  # every line is recallable, including the mistyped ones
         try:
             command = parse_command(text)
         except DialectError as exc:

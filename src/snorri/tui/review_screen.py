@@ -73,7 +73,10 @@ class ReviewScreen(SnorriScreen):
 
     @on(DataTable.RowSelected, "#review-drafts")
     def chosen(self, event: DataTable.RowSelected) -> None:
-        self._selected = str(event.row_key)
+        key = event.row_key.value
+        if key is None:
+            return
+        self._selected = key
 
     def _require_selection(self) -> str | None:
         if self._selected is None:

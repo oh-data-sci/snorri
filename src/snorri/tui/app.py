@@ -69,6 +69,12 @@ TabbedContent TabPane {
     height: 3;
     margin: 0 1;
 }
+#hint {
+    height: auto;
+    min-height: 1;
+    margin: 0 1 1 1;
+    color: $secondary;
+}
 
 /* prep: browser left, detail and actions right */
 #prep-row {

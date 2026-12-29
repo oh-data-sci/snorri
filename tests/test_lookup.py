@@ -36,7 +36,7 @@ bram's father, long retired from the road.
 @pytest.fixture
 def village(tmp_path: Path) -> Path:
     copy = tmp_path / "village"
-    shutil.copytree(VILLAGE, copy)
+    shutil.copytree(VILLAGE, copy, ignore=shutil.ignore_patterns("sessions", "drafts", ".snorri"))
     start_session(copy, day=1)
     return copy
 

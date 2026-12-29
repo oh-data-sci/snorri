@@ -36,6 +36,16 @@ the screen to run a session from:
 
   a bad line is refused with a message and writes nothing. `show` opens the
   entity view in a scrollable panel; escape or the close button closes it.
+- **the command bar helps you type**:
+  - **tab** completes the word under the cursor — commands, aspects, options,
+    and values: world names for `--location`/`--npc`/…, the attitude words,
+    `party` for `--toward`, recent event ids for `undo`. one completion is
+    inserted; several are listed (in the hint line and a notification).
+  - **up/down** recall the lines you submitted — including the refused ones —
+    so a mistyped command is edited, not retyped; down walks back to the
+    draft you were typing.
+  - the line under the bar is a live syntax hint: what the command understood
+    so far, and what tab would complete right now.
 - **find bar** — search by name, alias, tag or text; enter opens the hit.
 
 ### prep

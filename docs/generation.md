@@ -83,6 +83,13 @@ facts are excluded from draft schemas: a generated entity starts without
 `facts`. the gm adds them deliberately with `snorri edit` after accepting
 — a model should not decide who knows what about the world.
 
+drafts are committed to concrete detail rather than generic prose: an npc's
+body opens with its looks — build, hair, skin, eyes, dress and one
+distinguishing mark — and `voice` says how it sounds; a location's body says
+what the place looks like and what a visitor hears and smells there; a
+culture's body carries what its people typically look like. the seed draws
+and the batch list keep five drafts from growing the same face.
+
 ## the drafts workflow
 
 ```bash

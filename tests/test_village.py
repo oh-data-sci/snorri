@@ -25,7 +25,7 @@ VILLAGE = Path(__file__).resolve().parents[1] / "examples" / "village"
 @pytest.fixture
 def village_copy(tmp_path: Path) -> Path:
     copy = tmp_path / "village"
-    shutil.copytree(VILLAGE, copy)
+    shutil.copytree(VILLAGE, copy, ignore=shutil.ignore_patterns("sessions", "drafts", ".snorri"))
     return copy
 
 
@@ -141,7 +141,8 @@ def test_issue_format_is_human_readable(village_copy: Path) -> None:
 
 
 def test_village_ships_no_disposable_state() -> None:
-    # .snorri/ is disposable and gitignored; the fixture must not carry it.
-    assert not (VILLAGE / ".snorri").exists()
+    # .snorri/ is disposable and gitignored: a gm who plays in the sample world
+    # may leave one in the working tree, but it must never be committable, and
+    # every fixture copies the world without it (see the copytree ignores).
     gitignore = (Path(__file__).resolve().parents[1] / ".gitignore").read_text(encoding="utf-8")
     assert ".snorri/" in gitignore

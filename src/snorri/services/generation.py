@@ -204,7 +204,11 @@ KINDS: dict[str, KindSpec] = {
         rules=(
             "- attitude, when given, is one of hostile, wary, neutral, friendly, devoted\n"
             "- culture, when given, must be an existing culture id from the cast list\n"
-            "- wants, fears, voice, quirk and will_not are one sentence of prose each"
+            "- the body opens with the npc's looks — build, hair, skin, eyes, dress and one "
+            "distinguishing mark — then how they carry themselves; commit to concrete, varied "
+            "details, never generic ones\n"
+            "- wants, fears, voice, quirk and will_not are one sentence of prose each; voice "
+            "says how they sound: pitch, pace, accent, catchphrase"
         ),
     ),
     "location": KindSpec(
@@ -212,13 +216,18 @@ KINDS: dict[str, KindSpec] = {
         Location,
         rules=(
             "- parent, when given, must be an existing location id from the cast list\n"
-            "- culture, when given, must be an existing culture id from the cast list"
+            "- culture, when given, must be an existing culture id from the cast list\n"
+            "- the body says what the place looks like and what a visitor hears and smells "
+            "there — light, surfaces, weather, wear, noise — concrete, never generic"
         ),
     ),
     "culture": KindSpec(
         CultureDraft,
         Culture,
-        rules="- the body carries the customs, dress and greetings of the people",
+        rules=(
+            "- the body carries the customs, dress and greetings of the people, and what they "
+            "typically look like (hair, skin, build), described concretely"
+        ),
     ),
     "faction": KindSpec(
         FactionDraft,
