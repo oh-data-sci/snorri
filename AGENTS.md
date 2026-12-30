@@ -10,7 +10,7 @@ Do not add rules, stats, dice, media, maps, graphics, a web app, multi-user edit
 
 ## Milestone
 
-**5. TUI — complete.** The done condition "one real session is run with it" is met: the maintainer ran a session in the sample village (session 001) and passed review on 2026-12-30, including the after-session polish (tab completion, history recall, hint line, generation descriptors). Milestone 4 was approved on 2026-12-29. Milestone 6 (MCP server) is next but not started — do not begin it until the maintainer approves. Change this status only when the maintainer approves moving on.
+**6. MCP server — in progress, started 2026-12-30.** Milestones 1–5 are complete and approved; milestone 5's review passed 2026-12-30 and its real-session evidence is committed as `examples/village/sessions/001`. Build only this milestone and stop for maintainer review when its done condition ("an NPC role cannot read facts it does not know") is met. Change this status only when the maintainer approves moving on.
 
 | # | Milestone | Done when |
 |---|---|---|

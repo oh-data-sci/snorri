@@ -5,14 +5,14 @@
 
 ## current focus
 
-- **milestone:** 5 — tui (epic e5): ✅ **complete, review passed 2026-12-30** (done condition met: the maintainer ran one real session with it — `examples/village` session 001 — and passed review including the after-session polish; commits `8aa19bf`, `065347b`).
-- **sprint goal:** one real session is run with the tui. ✅
+- **milestone:** 6 — agent interface (epic e6): 🔵 **in progress, started 2026-12-30** (maintainer approved starting it; done condition: an npc role cannot read facts it does not know).
+- **sprint goal:** an mcp server with role-filtered reads.
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
 - **milestone 3:** ✅ complete 2026-12-28, approved ("build next milestone").
 - **milestone 4:** ✅ complete 2026-12-28, approved 2026-12-29 ("implement the next milestone").
-- **milestone 5:** ✅ complete 2026-12-29, approved 2026-12-30 ("review passed").
-- **milestone 6:** ⚪ not started — do not begin until the maintainer approves.
+- **milestone 5:** ✅ complete 2026-12-29, approved 2026-12-30 ("review passed"); real-session evidence committed as `examples/village/sessions/001`.
+- **milestone 6:** 🔵 in progress — do not stop early; the done condition is the role-filter gate.
 - **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
 
 ## milestone dashboard
@@ -24,7 +24,7 @@
 | 3 generation | e3 | ✅ done, approved 2026-12-28 | twenty npcs validate, gm judges distinct ✅ |
 | 4 review | e4 | ✅ done, approved 2026-12-29 | mock session produces acceptable proposals ✅ |
 | 5 tui | e5 | ✅ done, approved 2026-12-30 | one real session run with it ✅ (session 001) |
-| 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
+| 6 agent interface | e6 | 🔵 in progress | npc role cannot read unknown facts |
 
 ## sprint 1 — stories (epic e1)
 
@@ -168,4 +168,7 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - gates at polish commit: pytest 435 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
 - 2026-12-30 (milestone 5 review — passed, maintainer):
   - **milestone 5 approved** ("review passed"). done condition met: one real session run with the tui (`examples/village` session 001, spanning 2026-12-29 → 30, including a `clock_advanced`).
-  - **milestone 6 (mcp server with role filtering) not started;** per `AGENTS.md` it begins only on the maintainer's approval.
+  - **wrap-up answers (maintainer):** session 001 — end and commit as evidence; it was already closed (`session_ended` is its sixth event) and is committed as-is (commit `6e52004`). the maintainer's find-fix work (clean error when `snorri find` runs outside a world, its two cli tests, the holm-folk typo) — committed as-is (commit `918f73c`). the appearance follow-ups (npc edit pass, tables appearance section) — **deferred**: canon and tables untouched; new generation drafts carry descriptors from now on. milestone 6 — **approved, started**.
+- 2026-12-30 (milestone 6 start, gm decisions):
+  - **milestone 6 (mcp server with role filtering) started.** `AGENTS.md` current-milestone line updated.
+  - **design defaults taken where the prd is silent (flagged for maintainer review):** the role is given when the server starts (`snorri mcp --as gm|npc.id|pc.id`, default gm) — one server process embodies one role. a single role-aware read gate lives in `core/roles.py` (invariant 9): non-gm roles read a fact only through resolved knowledge (`known_by` plus `learned` events), and the gm-ledger metadata (`truth`, `known_by`, attitudes, holder, clock, situation status) is redacted for them. `find` stays unfiltered by design: the index covers names, aliases, tags and prose bodies only — facts are never indexed, so hits leak nothing. the mcp tools are read-only (find, show): writes have no role semantics yet. fastmcp joins the dependencies per the stack ("FastMCP in 6").
