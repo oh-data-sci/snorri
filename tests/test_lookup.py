@@ -193,3 +193,20 @@ def test_cli_show_unknown_exits_one(village: Path) -> None:
 def test_cli_find_needs_a_query(village: Path) -> None:
     result = runner.invoke(app, ["find", "--root", str(village)])
     assert result.exit_code != 0
+
+
+def test_cli_find_outside_a_world_reports_cleanly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["find", "anything"])
+    assert result.exit_code == 1
+    assert "Traceback" not in result.stdout + result.stderr  # a clean message, not a traceback
+    assert "not a snorri world" in result.stderr + result.stdout
+
+
+def test_cli_find_outside_a_world_json_exits_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["find", "anything", "--json"])
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is False
+    assert "not a snorri world" in payload["error"]["message"]

@@ -1138,7 +1138,11 @@ def find(
     json_out: JsonOpt = False,
 ) -> None:
     """search the world (names, aliases, tags, prose)."""
-    world_root = _resolve_root(root)
+    try:
+        world_root = _resolve_root(root)
+    except LifecycleError as exc:
+        _emit(json_out=json_out, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
     hits = find_entities(world_root, query, limit=limit, include_retired=retired)
     if json_out:
         _emit(
