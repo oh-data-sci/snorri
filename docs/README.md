@@ -16,6 +16,7 @@ derived state. the [readme](../readme.md) is the overview; this is the map.
 | [generation.md](generation.md) | model configuration, `snorri new`, the drafts workflow, offline `improvise` |
 | [review.md](review.md) | post-session review: recap, loose ends, thin spots, proposed baselines and clocks |
 | [tui.md](tui.md) | `snorri tui`: the prep, play and review tabs and the command bar |
+| [mcp.md](mcp.md) | `snorri mcp`: the role-filtered read server for ai agents |
 | [errors.md](errors.md) | exit codes and error messages, for scripting |
 
 the prd (`prd/snorri_design_doc.md`) is the source of truth for behavior and

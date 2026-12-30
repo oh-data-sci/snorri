@@ -17,7 +17,9 @@ from snorri.core.events import all_events
 from snorri.core.load import LoadedWorld, load_world
 from snorri.core.replay import WorldState, replay
 from snorri.core.resolve import resolve_reference
-from snorri.core.schemas.entity import Attitude, EntityBase, Item, Npc, Situation
+from snorri.core.roles import GM, Role, RoleError, parse_role
+from snorri.core.roles import read as role_read
+from snorri.core.schemas.entity import Attitude, Item, Npc, Situation
 from snorri.core.search import SearchHit, SearchIndex
 
 
@@ -72,18 +74,6 @@ def _state_slice(world: LoadedWorld, state: WorldState, entity_id: str) -> dict[
     return {}
 
 
-def _facts_with_knowers(state: WorldState, entity: EntityBase) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": fact.id,
-            "text": fact.text,
-            "truth": fact.truth,
-            "known_by": sorted(state.knowledge.get(fact.id, set(fact.known_by))),
-        }
-        for fact in entity.facts
-    ]
-
-
 def find_entities(
     root: Path,
     query: str,
@@ -107,12 +97,24 @@ def show_entity(
     query: str,
     *,
     include_retired: bool = False,
+    role: Role = GM,
 ) -> EntityView:
-    """resolve a loose reference and pair the entity with its replayed state."""
+    """resolve a loose reference and pair the entity with its replayed state.
+
+    every read goes through the role-aware gate in `core/roles.py`
+    (invariant 9): the default gm role sees the whole ledger; an npc or pc
+    role sees only the facts its character knows and the public state keys.
+    """
     world, _issues = load_world(root)
     entity_id = resolve_reference(world, query, ("any",), root=root, include_retired=include_retired)
     entity = world.entities[entity_id]
     state = replay(world, all_events(root))
+    view = role_read(
+        role,
+        facts=entity.facts,
+        knowledge=state.knowledge,
+        state=_state_slice(world, state, entity_id),
+    )
     return EntityView(
         entity_id=entity_id,
         type=entity_id.split(".", 1)[0],
@@ -121,7 +123,23 @@ def show_entity(
         tags=list(entity.tags),
         status=entity.status.value,
         links=[{"relation": link.relation, "target": link.target} for link in entity.links],
-        facts=_facts_with_knowers(state, entity),
+        facts=view.facts,
         body=world.bodies.get(entity_id, ""),
-        state=_state_slice(world, state, entity_id),
+        state=view.state,
     )
+
+
+def resolve_role(root: Path, text: str) -> Role:
+    """parse a role string and check an npc or pc role names a real entity.
+
+    the role is given when the server starts, so a typo fails fast here
+    instead of silently reading a hollow world.
+    """
+    role = parse_role(text)
+    if role.is_gm:
+        return role
+    world, _issues = load_world(root)
+    entity = world.entities.get(role.id or "")
+    if entity is None or not entity.id.startswith(f"{role.kind}."):
+        raise RoleError(f"role {text!r} names no {role.kind} in this world")
+    return role

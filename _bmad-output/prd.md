@@ -2,6 +2,12 @@
 
 draft 0.4
 
+> note (2026-12-30): milestone-6 (mcp server) design defaults, taken where the prd is silent and flagged for maintainer review: (1) the role is given when the server starts — `snorri mcp --as gm|npc.id|pc.id`, default gm — one server run embodies one role, validated against the world at start-up, so no client can talk its way into another seat. (2) a single role-aware read gate lives in `core/roles.py` (invariant 9): a non-gm role reads a fact only through resolved knowledge (`known_by` plus `learned` events), and the gm-ledger metadata (`truth`, `known_by`, attitudes, holder, clock position, situation status) is redacted — prd principle 6 keeps truth and knowledge apart at the table. (3) `find` is unfiltered by design: the index covers names, aliases, tags and prose bodies only, never facts. (4) the mcp tools are read-only (`find`, `show`): writes have no role semantics yet. guide: `docs/mcp.md`.
+>
+> note (2026-12-29, polish after the first live tui session): maintainer feedback from playing the sample village, all addressed: (1) the command bar's tab completes the word being typed — commands, aspects, options, and values (world names, the attitude words, `party`, recent event ids for `undo`) — up/down recall submitted lines, including refused ones, so a mistyped command is edited not retyped, and a live hint line under the bar shows the syntax and the completions. (2) npc, location and culture generation rules now demand committed surface detail: an npc's looks and voice, what a place looks like and what is heard and smelled there, what a culture's people typically look like.
+>
+> note (2026-12-29): milestone-5 (tui) decisions, approved by the maintainer: (1) editing happens in an in-app editor modal, not `$editor` — a textual app cannot hand the terminal to an external process; the core's frontmatter round-trip keeps prose and unknown fields intact and the id never changes. (2) the play screen's command bar accepts the cli's logging dialect (`update <aspect> ...`, `session start|end`, `undo <id>`, `show <query>`) parsed into the existing service calls. (3) the entry point is `snorri tui`; the import-linter layer contract makes `snorri.cli` the launcher layer above `snorri.tui` and `snorri.mcp`. guide: `docs/tui.md`.
+>
 > draft 0.4 (2026-12-27): replaces the ad-hoc logging commands with the `update <aspect>` dialect (gm decision): one `update` verb, a fixed aspect vocabulary, every value a named option, no free-text positionals anywhere except `undo <event-id>`. a human-readable guide with examples lives in `docs/command-dialect.md`.
 >
 > draft 0.3 (2026-12-27): folds in the review decisions of the same day (seq assignment, per-type event schemas, draft semantics, conclusion slugs, cli contracts) and the party decisions (roster format; the world never depends on player characters). this file is the source of truth (AGENTS.md); `_bmad-output/prd.md` mirrors it.
@@ -316,7 +322,7 @@ entity values are matched loosely (id, name, alias or slug). an ambiguous name p
 
 ### terminal interface
 
-- **prep:** browse the world, request generation, edit in `$editor`, build the session sheet.
+- **prep:** browse the world, request generation, edit in the in-app editor (decided 2026-12-29; the prd's `$editor` cannot take over a textual terminal), build the session sheet.
 - **play:** one search and command bar, the current location with who and what is there, and a running log.
 - **review:** recap, loose ends, clocks and the proposal queue.
 

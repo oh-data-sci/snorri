@@ -36,6 +36,7 @@ from snorri.core.lifecycle import LifecycleError, create_entity, edit_entity, li
 from snorri.core.load import load_world
 from snorri.core.repo import AlreadyAWorldError, NotEmptyError, init_repository
 from snorri.core.resolve import AmbiguousReferenceError, UnknownReferenceError
+from snorri.core.roles import RoleError
 from snorri.core.schemas.events import EventValidationError
 from snorri.core.schemas.seq import SeqOverflowError
 from snorri.core.search import SearchIndex
@@ -44,7 +45,7 @@ from snorri.model_access import ModelClient, NotConfiguredError, load_model_conf
 from snorri.model_access.provider import PydanticAiClient
 from snorri.services.generation import MAX_COUNT, GenerationError, Request, generate
 from snorri.services.improvise import ImproviseError, improvise_npc
-from snorri.services.lookup import find_entities, show_entity
+from snorri.services.lookup import find_entities, resolve_role, show_entity
 from snorri.services.play import Common, PlayError, record_update
 from snorri.services.review import ReviewError, ReviewResult, review_session
 
@@ -1224,6 +1225,28 @@ def tui(
     from snorri.tui.app import run_tui  # noqa: PLC0415
 
     run_tui(world_root)
+
+
+@app.command()
+def mcp(
+    root: RootOpt = None,
+    as_role: str = typer.Option(
+        "gm",
+        "--as",
+        help="the role this server reads as: gm, an npc id (npc.bram-aleson) or a pc id (pc.asa).",
+    ),
+) -> None:
+    """the mcp server: role-filtered world reads over stdio (milestone 6)."""
+    try:
+        world_root = _resolve_root(root)
+        role = resolve_role(world_root, as_role)
+    except (LifecycleError, RoleError) as exc:
+        _emit(json_out=False, ok=False, message=str(exc))
+        raise typer.Exit(code=1) from exc
+    # fastmcp is imported only when the server starts: the cli stays fast for scripting
+    from snorri.mcp.server import build_server  # noqa: PLC0415
+
+    build_server(world_root, role=role).run()
 
 
 def main() -> None:

@@ -17,7 +17,8 @@ from typer.testing import CliRunner
 from snorri.cli import app
 from snorri.core.events import start_session
 from snorri.core.resolve import AmbiguousReferenceError, UnknownReferenceError
-from snorri.services.lookup import find_entities, show_entity
+from snorri.core.roles import GM, Role, RoleError
+from snorri.services.lookup import find_entities, resolve_role, show_entity
 from snorri.services.play import Common, record_update
 
 runner = CliRunner()
@@ -210,3 +211,34 @@ def test_cli_find_outside_a_world_json_exits_one(tmp_path: Path, monkeypatch: py
     payload = json.loads(result.stdout)
     assert payload["ok"] is False
     assert "not a snorri world" in payload["error"]["message"]
+
+
+def test_show_entity_through_an_npc_role_filters_facts(village: Path) -> None:
+    """the role gate (invariant 9): show reads as its role, gm by default."""
+    gorm = Role(kind="npc", id="npc.gorm-codline")
+    bram = Role(kind="npc", id="npc.bram-aleson")
+    assert show_entity(village, "bram", role=gorm).facts == []
+    assert show_entity(village, "bram", role=bram).facts == [
+        {"id": "fact.cellar-smuggling", "text": "bram hides smuggled goods under the tavern."}
+    ]
+    ledger = show_entity(village, "bram").facts  # the default gm sees everything
+    assert ledger[0]["truth"] is True
+    assert ledger[0]["known_by"] == ["npc.bram-aleson"]
+
+
+def test_show_entity_through_an_npc_role_redacts_the_ledger_state(village: Path) -> None:
+    view = show_entity(village, "bram", role=Role(kind="npc", id="npc.gorm-codline"))
+    assert view.state == {"location": "location.tarred-barrel"}
+    assert "attitude" in show_entity(village, "bram").state
+
+
+def test_resolve_role_accepts_real_roles(village: Path) -> None:
+    assert resolve_role(village, "gm") == GM
+    assert resolve_role(village, "npc.bram-aleson") == Role(kind="npc", id="npc.bram-aleson")
+    assert resolve_role(village, "pc.asa") == Role(kind="pc", id="pc.asa")
+
+
+@pytest.mark.parametrize("text", ["npc.nobody", "pc.bram-aleson", "wizard"])
+def test_resolve_role_rejects_unknown_or_mismatched(village: Path, text: str) -> None:
+    with pytest.raises(RoleError, match=r"not a role|names no"):
+        resolve_role(village, text)

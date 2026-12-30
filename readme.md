@@ -25,12 +25,15 @@ session events in an append-only log.
 - **run a session at the table:** `snorri tui` opens the prep, play and
   review screens in your terminal, with the same logging dialect as the cli.
   see the [tui guide](docs/tui.md).
+- **let an agent read the world:** `snorri mcp` serves read-only `find` and
+  `show` tools over mcp, filtered by role — one server embodies one role
+  (the gm, an npc or a pc), and an npc role cannot read facts it does not
+  know. see the [mcp guide](docs/mcp.md).
 
-snorri has shipped milestones 1–5: world files and validation, play logging
-and replay, generation, review, and the terminal interface (`snorri tui`).
-the mcp server (milestone 6) is planned, but is not implemented yet.
-everything except `snorri new` and the recap works without a language model
-or network access.
+snorri has shipped world files and validation, play logging and replay,
+generation, review, the terminal interface and the read-only mcp server.
+everything except `snorri new` and the recap works without a language
+model or network access.
 
 new here? the [walkthrough](docs/walkthrough.md) runs a first session end to
 end against the sample village, and [docs/README.md](docs/README.md) maps

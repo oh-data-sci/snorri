@@ -45,8 +45,9 @@ The shipped CLI includes:
 - Generation: `new npc|location|culture|faction|item|history|quest` (model-backed, proposal-only), `drafts list|diff|accept|reject`, and `improvise` (offline). Guide: `docs/generation.md`.
 - Review: `review [--session N]` — recap (model-backed, skipped with a note when `[model]` is unset), loose ends and thin spots report, attitude-baseline and clock proposals staged as one `review` proposal. The manifest's optional `events:` block carries proposed events; accept verifies targets and clock-forward before appending. Guide: `docs/review.md`.
 - TUI: `snorri tui [--root PATH]` — one textual app with prep, play and review tabs over the same services. The play screen's command bar speaks the CLI dialect; the prep screen browses, edits files in an in-app editor, improvises, requests generation and builds the session sheet; the review screen runs review and works the proposal queue. Guide: `docs/tui.md`.
+- MCP server: `snorri mcp [--root PATH] [--as ROLE]` — read-only tools (`find`, `show`) over stdio; one server run embodies one role (gm by default, or an npc/pc id validated at start-up) and every answer passes the role-aware gate in `core/roles.py`, so an NPC role cannot read facts it does not know. Guide: `docs/mcp.md`.
 
-The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. MCP is not implemented yet; do not add it before its milestone.
+The current update aspects are `visit`, `meet`, `interact`, `attitude`, `knowledge`, `owner`, `position`, `state`, `clock`, `status`, and `note`. Each successful update appends one event. Use the design doc and command dialect guide for exact options and behavior. The MCP server is read-only for now: role-filtered reads only, since writes have no role semantics yet.
 
 CLI contract: commands accept `--json`; exit codes are 0 for success, 1 for user error, 2 for ambiguity, and 3 for validation/world error. JSON success is `{"ok": true, "data": ...}`; errors use `{"ok": false, "error": {"code": ..., "message": ..., "candidates": [...]}}` when candidates apply.
 
@@ -60,7 +61,7 @@ src/snorri/
   services/   prep, play, review, generation
   cli.py      Typer CLI; launcher for the front ends
   tui/        terminal interface (textual)
-  mcp/        milestone 6
+  mcp/        mcp server (fastmcp), role-filtered reads
 tests/
 examples/village/  sample world and test fixture
 ```

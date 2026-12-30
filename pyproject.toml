@@ -25,6 +25,7 @@ dependencies = [
     "pyyaml>=6",
     "pydantic-ai>=2.84.0",
     "textual>=8.2.8",
+    "fastmcp>=4.2.12",
 ]
 
 [project.urls]
