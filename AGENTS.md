@@ -10,7 +10,7 @@ Do not add rules, stats, dice, media, maps, graphics, a web app, multi-user edit
 
 ## Milestone
 
-**5. TUI — built, awaiting maintainer review.** The done condition is "one real session is run with it", which only the maintainer can perform; the build is complete and tested headless. Milestone 4 was approved by the maintainer on 2026-12-29 ("implement the next milestone"). Build only this milestone and stop for maintainer review when its done condition is met. Change this status only when the maintainer approves moving on.
+**5. TUI — complete.** The done condition "one real session is run with it" is met: the maintainer ran a session in the sample village (session 001) and passed review on 2026-12-30, including the after-session polish (tab completion, history recall, hint line, generation descriptors). Milestone 4 was approved on 2026-12-29. Milestone 6 (MCP server) is next but not started — do not begin it until the maintainer approves. Change this status only when the maintainer approves moving on.
 
 | # | Milestone | Done when |
 |---|---|---|

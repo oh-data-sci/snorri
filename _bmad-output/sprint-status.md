@@ -5,11 +5,14 @@
 
 ## current focus
 
-- **milestone:** 4 — review mode (epic e4): ✅ **complete, awaiting maintainer review** (done condition met 2026-12-28: a mock session produces acceptable proposals; commits `55e64b4`, `c9ad3d2`, `9e4dceb`, `355f586` + docs).
-- **sprint goal:** a mock session produces acceptable proposals.
+- **milestone:** 5 — tui (epic e5): ✅ **complete, review passed 2026-12-30** (done condition met: the maintainer ran one real session with it — `examples/village` session 001 — and passed review including the after-session polish; commits `8aa19bf`, `065347b`).
+- **sprint goal:** one real session is run with the tui. ✅
 - **milestone 1:** ✅ complete and approved 2026-12-27.
 - **milestone 2:** ✅ complete 2026-12-27, approved.
 - **milestone 3:** ✅ complete 2026-12-28, approved ("build next milestone").
+- **milestone 4:** ✅ complete 2026-12-28, approved 2026-12-29 ("implement the next milestone").
+- **milestone 5:** ✅ complete 2026-12-29, approved 2026-12-30 ("review passed").
+- **milestone 6:** ⚪ not started — do not begin until the maintainer approves.
 - **✅ logging dialect pinned (2026-12-27, gm):** the ad-hoc command list is replaced by the `update <aspect>` dialect — one `update` verb, fixed aspect vocabulary, every value a named option, no free-text positionals (only `undo <event-id>`). prd bumped to draft 0.4; guide in `docs/command-dialect.md`. see decisions log.
 
 ## milestone dashboard
@@ -19,8 +22,8 @@
 | 1 core | e1 | ✅ done | `snorri check` passes on village, catches seeded errors ✅ |
 | 2 play | e2 | ✅ done | mock session replays to expected state ✅ |
 | 3 generation | e3 | ✅ done, approved 2026-12-28 | twenty npcs validate, gm judges distinct ✅ |
-| 4 review | e4 | ✅ complete, awaiting review | mock session produces acceptable proposals ✅ |
-| 5 tui | e5 | ⚪ not started | one real session run with it |
+| 4 review | e4 | ✅ done, approved 2026-12-29 | mock session produces acceptable proposals ✅ |
+| 5 tui | e5 | ✅ done, approved 2026-12-30 | one real session run with it ✅ (session 001) |
 | 6 agent interface | e6 | ⚪ not started | npc role cannot read unknown facts |
 
 ## sprint 1 — stories (epic e1)
@@ -68,11 +71,20 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
 | s4.2 | loose ends and thin spots | s | ✅ done | open situations with clock standing + thinly described entities near the party's latest visit (r2); computed in code, report output (threads in `--json`) |
 | s4.3 | clock proposals | s | ✅ done | neglected open situations get a proposed `clock_advanced` (position+1) via the manifest `events:` block; a clock at its final step is flagged instead; accept verifies event targets and clock-forward before appending; a clock at its last step is called out whether the session moved it there or not |
 | s4.4 | proposal diffs and attitude baselines | m | ✅ done | party-level attitude changes propose a baseline update (read_document → set attitude → dumps_document, body and unknown fields preserved); per-pc and retracted changes propose nothing; accept leaves replay unchanged and is idempotent. diffs cover files and events (r4). **milestone gate: a scripted mock session reviews, accepts, and the world stays valid** |
-| s4.5 | session sheet and contradiction check | s | ⏸ deferred | w6/w7 stretch; not in the milestone-4 deliverable line ("recap, loose ends, clocks, diffs") — deferred per prd "s should follow"; noted for the tui milestone |
+| s4.5 | session sheet and contradiction check | s | ⏸ deferred | w6/w7 stretch; not in the milestone-4 deliverable line ("recap, loose ends, clocks, diffs") — deferred per prd "s should follow"; noted for the tui milestone. **session sheet half shipped in s5.1 (prep screen); the w7 contradiction pass stays deferred.** |
+
+## sprint 5 — stories (epic e5)
+
+| story | title | priority | status | notes |
+| --- | --- | --- | --- | --- |
+| s5.1 | prep screen | m | ✅ done | world browsing, in-app editor modal (not `$editor` — gm decision: a textual app cannot hand the terminal to an external process), improvise, generation requests, session sheet (commit `8aa19bf`) |
+| s5.2 | play screen | m | ✅ done | find bar + search modal, command bar speaking the cli dialect, running log, entity modal. **polish after the first live session (commit `065347b`):** tab completes commands/aspects/options/values, ↑/↓ recall submitted lines including refused ones, live syntax-hint line; `RowKey.value` fix in all three screens; generation rules demand committed surface detail (npc looks and voice, location sights/sounds/smells, culture looks) |
+| s5.3 | review screen | m | ✅ done | review run, proposal queue, accept/reject workflow (commit `8aa19bf`). **milestone gate passed 2026-12-30:** the maintainer ran one real session with the tui (`examples/village` session 001 — visits, meetings, a clock advance across two days) and passed review |
+| s5.x | test fixtures decoupled from the working world | m | ✅ done | every fixture copies the sample world without `sessions/`, `drafts/` or `.snorri/` (commit `065347b`); the village is a working world now and the suite must not depend on its state |
 
 ## blockers
 
-- (none — s3.3 manual gate passed 2026-12-28)
+- (none — milestone 5 review passed 2026-12-30)
 
 ## decisions log
 
@@ -146,3 +158,14 @@ status legend: ⚪ ready · 🔵 in progress · 🟣 review · ✅ done · ⛔ b
   - **manifest format extension approved (gm):** `manifest.yaml` gains an optional `events:` block (session number + proposed `clock_advanced`/`situation_status` events) so clock proposals are first-class accept/reject decisions. accepting appends the events to the session log with recomputed `event_seq`, after verifying every file hash and every event target. additive: old manifests stay valid.
   - **review design (defaults taken where the prd is silent):** `snorri review [--session N]` (default: the highest-numbered session) produces one proposal bundle — recap file (`sessions/NNN/recap.md`, model-drafted), attitude-baseline file updates (code-derived from replay, party-level changes only, idempotent by construction) and clock-event proposals — plus an informational report of loose ends and thin spots. recap is the only part needing a model (quality requirements); with no `[model]` configured it is skipped with a note and everything else still works offline.
   - **milestone 4 complete 2026-12-28:** done condition met (gate test: a scripted mock session reviews, accepts, replay stays consistent, world valid). docs: `docs/review.md`, README and AGENTS.md updated. stopped for maintainer review.
+- 2026-12-29 (milestone 4 review passed, milestone 5 start, gm decisions):
+  - **milestone 4 approved;** milestone 5 (tui) started. `AGENTS.md` current-milestone line updated.
+  - **tui decisions (gm):** (1) editing happens in an in-app editor modal, not `$editor` — a textual app cannot hand the terminal to an external process; the core's frontmatter round-trip keeps prose and unknown fields intact and the id never changes. (2) the play screen's command bar accepts the cli's logging dialect (`update <aspect> ...`, `session start|end`, `undo <id>`, `show <query>`) parsed into the existing service calls. (3) the entry point is `snorri tui`; the import-linter layer contract makes `snorri.cli` the launcher layer above `snorri.tui` and `snorri.mcp`. textual added to deps per the milestone plan. guide: `docs/tui.md`.
+  - **milestone 5 build (commit `8aa19bf`):** prep, play and review screens over the same services (`services/prep.py` added); 8 headless pilot tests; docs updated. stopped for maintainer review — the done condition ("one real session is run with it") is the maintainer's to perform.
+- 2026-12-29 (milestone 5 polish after the first live session, gm feedback):
+  - the maintainer ran a real session in `examples/village` (session 001) and reported five items, all addressed in commit `065347b`: (1) the command bar's tab completes the word under the cursor — commands, aspects, options and values (world names per option, the attitude words, `party`, recent event ids for `undo`) — pure text work in `tui/dialect.py` over a `Vocabulary` the screen builds from the world. (2) up/down recall submitted lines including refused ones; the in-progress draft is stashed and restored. (3) a live syntax-hint line under the bar shows what the command understood and what tab would complete. (4) the "no entity matches '<RowKey object …>'" leak: textual's `RowSelected` carries a `RowKey` wrapper with no `__str__`; all three row-selection handlers read `row_key.value`. (5) generation rules demand committed surface detail — npc looks and voice, location sights/sounds/smells, culture looks; `docs/generation.md` follows.
+  - **test fixtures decoupled from the working world:** session 001 being open broke every fixture that copied `examples/village` verbatim (`ActiveSessionError`). all fixtures now copy without `sessions/`, `drafts/` or `.snorri/`; the disposable-state test checks the gitignore guarantee instead of the working tree.
+  - gates at polish commit: pytest 435 passed; ruff check/format clean; pyright 0 errors; lint-imports 2 contracts kept; `snorri check --root examples/village` valid.
+- 2026-12-30 (milestone 5 review — passed, maintainer):
+  - **milestone 5 approved** ("review passed"). done condition met: one real session run with the tui (`examples/village` session 001, spanning 2026-12-29 → 30, including a `clock_advanced`).
+  - **milestone 6 (mcp server with role filtering) not started;** per `AGENTS.md` it begins only on the maintainer's approval.

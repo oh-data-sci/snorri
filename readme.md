@@ -26,9 +26,11 @@ session events in an append-only log.
   review screens in your terminal, with the same logging dialect as the cli.
   see the [tui guide](docs/tui.md).
 
-snorri is in milestone 5 (the tui). the mcp server is planned, but is not
-implemented yet. everything except `snorri new` and the recap works without a
-language model or network access.
+snorri has shipped milestones 1–5: world files and validation, play logging
+and replay, generation, review, and the terminal interface (`snorri tui`).
+the mcp server (milestone 6) is planned, but is not implemented yet.
+everything except `snorri new` and the recap works without a language model
+or network access.
 
 new here? the [walkthrough](docs/walkthrough.md) runs a first session end to
 end against the sample village, and [docs/README.md](docs/README.md) maps
