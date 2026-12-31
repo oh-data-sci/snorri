@@ -11,6 +11,9 @@ the tools are read-only by design. writes have no role semantics yet —
 a future ai gm will log through a reviewed surface, not a raw one — so
 `snorri` remains the tool the human gm plays with.
 
+to connect a client and test the filter by hand — inspector, claude
+code, claude desktop — see [mcp-clients.md](mcp-clients.md).
+
 ## starting a server
 
 ```bash
